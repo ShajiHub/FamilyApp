@@ -9,7 +9,7 @@ android {
     defaultConfig {
         applicationId "com.shajitha.familyapp"
         minSdk 21
-        targetSdk 35
+        targetSdk 36
         versionCode 3
         versionName "2.0"
 

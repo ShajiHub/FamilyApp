@@ -23,7 +23,9 @@ public class DatabaseProblemActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        SystemBars.forTitleBarScreen(this);
         setContentView(R.layout.activity_database_problem);
+        SystemBars.afterContentView(this);
         setTitle(R.string.problem_title);
 
         DatabaseGuard.Problem problem = DatabaseGuard.Problem.UPGRADE_FAILED;

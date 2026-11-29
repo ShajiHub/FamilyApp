@@ -60,4 +60,8 @@
 
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Behind three-button navigation (edge-to-edge): soft, see-through cream or dark green -->
+    <color name="nav_scrim_light">#E6F8F3EB</color>
+    <color name="nav_scrim_dark">#E60F1A14</color>
 </resources>

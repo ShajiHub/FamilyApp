@@ -79,7 +79,9 @@ public class MainActivity extends AppCompatActivity {
             finish();
             return;
         }
+        SystemBars.forHomeScreen(this);
         setContentView(R.layout.activity_main);
+        SystemBars.padForSystemBars(((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0));
         startUpOnce();
 
         ((TextView) findViewById(R.id.homeGreeting)).setText(greeting());
