@@ -25,10 +25,23 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: removes unused code and unused resources (pictures, layouts, strings) from the
+            // release app only. Nothing is deleted from the project: every original image stays in Git.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Exactly like release (shrunk, not debuggable) but signed with the debug key, so it can be
+        // installed over the debug app on an emulator without uninstalling (which would erase data).
+        // For testing only: never publish this build.
+        releaseCheck {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
+    // The on-device smoke test (app/src/androidTest) runs against the shrunk releaseCheck build.
+    testBuildType "releaseCheck"
     buildFeatures {
         buildConfig true // version name on the About page
     }
@@ -72,5 +85,7 @@ dependencies {
     testImplementation 'androidx.room:room-testing:2.6.1'
     testImplementation 'androidx.work:work-testing:2.9.1'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.6.1'
 }

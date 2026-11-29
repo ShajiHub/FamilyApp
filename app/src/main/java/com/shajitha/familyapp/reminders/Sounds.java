@@ -8,7 +8,6 @@ import android.net.Uri;
 
 import androidx.annotation.NonNull;
 
-import com.shajitha.familyapp.R;
 
 /** FamilyApp's gentle chime (res/raw/gentle_chime.wav, made for FamilyApp, no licence needed). */
 public final class Sounds {
@@ -17,7 +16,8 @@ public final class Sounds {
     }
 
     public static Uri chimeUri(@NonNull Context context) {
-        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/" + R.raw.gentle_chime);
+        // By name, not number: the link stays valid in every build (notification channels keep it).
+        return Uri.parse(ContentResolver.SCHEME_ANDROID_RESOURCE + "://" + context.getPackageName() + "/raw/gentle_chime");
     }
 
     /** Plays the chime once (used when the Timer finishes on screen). Never throws. */

@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# ---- FamilyApp ----
+# Room, WorkManager, Lifecycle, AppCompat and Material include their own keep rules.
+# Screens, receivers and the startup provider are kept because the manifest names them.
+# FamilyApp uses no reflection of its own. Keep line numbers so crash reports can be read with
+# the mapping.txt saved for each release (app/build/outputs/mapping/release/).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
