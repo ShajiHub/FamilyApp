@@ -3,20 +3,16 @@ package com.shajitha.familyapp.reminders;
 import android.content.Context;
 
 import androidx.annotation.NonNull;
-import androidx.work.Data;
-import androidx.work.ExistingWorkPolicy;
-import androidx.work.OneTimeWorkRequest;
-import androidx.work.WorkManager;
 
 import com.shajitha.familyapp.data.Recurrence;
 import com.shajitha.familyapp.data.Reminder;
 
 import java.util.TimeZone;
-import java.util.concurrent.TimeUnit;
 
 /**
- * Keeps exactly one scheduled alert per active reminder, using WorkManager (free, part of Android
- * Jetpack). WorkManager keeps scheduled work through phone restarts and app updates.
+ * Alert timing for reminders. Version 2.0 kept one WorkManager job per reminder; alerts now use one
+ * AlarmManager alarm for all reminders ({@link ReminderAlarms}), which is lighter and more reliable
+ * in Doze. WorkManager stays in the app (unused) until the new alarms have been tested on devices.
  */
 public final class ReminderScheduler {
 
@@ -49,32 +45,16 @@ public final class ReminderScheduler {
                 TimeZone.getDefault());
     }
 
-    /** (Re)schedules a reminder's next alert, replacing any earlier one; cancels it if none is due. */
+    /**
+     * After any change to a reminder: sets the one alarm again (see {@link ReminderAlarms}).
+     * The reminder itself isn't needed any more; the parameter keeps the callers unchanged.
+     */
     public static void schedule(@NonNull Context context, @NonNull Reminder r) {
-        enqueue(context, r, clock.now(), ExistingWorkPolicy.REPLACE);
+        ReminderAlarms.reschedule(context);
     }
 
-    /** Called by the worker after an alert: schedules the one after it. */
-    static void scheduleAfter(@NonNull Context context, @NonNull Reminder r, long after) {
-        enqueue(context, r, after, ExistingWorkPolicy.APPEND_OR_REPLACE);
-    }
-
-    private static void enqueue(Context context, Reminder r, long after, ExistingWorkPolicy policy) {
-        long at = nextAlert(context, r, after);
-        if (at < 0) {
-            cancel(context, r.id);
-            return;
-        }
-        long delay = Math.max(0, at - clock.now());
-        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(ReminderWorker.class)
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .setInputData(new Data.Builder().putLong(KEY_ID, r.id).putLong(KEY_AT, at).build())
-                .addTag(TAG)
-                .build();
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(r.id), policy, request);
-    }
-
+    /** After a reminder is deleted: sets the one alarm again without it. */
     public static void cancel(@NonNull Context context, long reminderId) {
-        WorkManager.getInstance(context).cancelUniqueWork(workName(reminderId));
+        ReminderAlarms.reschedule(context);
     }
 }

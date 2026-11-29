@@ -139,9 +139,7 @@ public class SettingsActivity extends BaseActivity {
         sw.setOnCheckedChangeListener((b, checked) -> onSwitch(sw, checked));
         if (sw == alerts) {
             ReminderSettings.setAlertsEnabled(this, on);
-            if (on) {
-                rescheduleReminders();
-            }
+            rescheduleReminders(); // off: the alarm is cancelled, so the phone isn't woken for nothing
         } else if (sw == timerAlerts) {
             ReminderSettings.setTimerAlerts(this, on);
             TimerAlarm.TimerState state = timerState();
@@ -205,6 +203,7 @@ public class SettingsActivity extends BaseActivity {
                         }
                     }
                     ReminderSettings.setQuietAreas(this, off);
+                    rescheduleReminders();
                     refresh();
                 })
                 .setNegativeButton(R.string.cancel, null)

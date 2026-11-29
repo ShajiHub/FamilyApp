@@ -82,10 +82,10 @@ When set, tapping them opens the email or phone app, and the message form addres
 - **UI:** Material Components 3, RecyclerView, CalendarView, custom `FoodWheelView`
 - **Storage:** Room 2.6 (SQLite), SharedPreferences, app-private files
 - **Whiteboard:** custom drawing view; editable JSON drawing files; `MediaStore` for Save to Gallery (Android 10+)
-- **Reminders:** WorkManager, local notifications, AlarmManager for the Timer
+- **Reminders:** one AlarmManager alarm for all reminder alerts (exact when "Alarms & reminders" is allowed, otherwise approximate but allowed in Doze), restored after restarts, updates and time-zone changes; several reminders at the same time share one grouped notification. WorkManager is still included (unused) until the new alarms are confirmed on devices.
 - **Libraries:** AndroidX AppCompat, Activity, Core Splashscreen, Material Components, ConstraintLayout, RecyclerView, Room, Lifecycle, WorkManager (all free and open source)
-- **Build:** Gradle 8.14.3, Android Gradle Plugin 8.7.3
-- **SDK:** minimum Android 5.0 (API 21), target and compile Android 15 (API 35)
+- **Build:** Gradle 8.14.3, Android Gradle Plugin 8.13.2; release builds shrunk with R8 (about 6.2 MiB); a `releaseCheck` build (shrunk, debug-signed) for testing over existing data
+- **SDK:** minimum Android 5.0 (API 21), target and compile Android 16 (API 36); edge-to-edge screens on every version
 - **Permissions:** notifications (asked only when alerts are turned on), exact alarms for the Timer (optional), and restoring the Timer alarm after a restart. WorkManager (the reminder library) also adds wake-lock, network-state and foreground-service permissions, which it uses only to run reminders reliably. No camera, storage, contacts, location or internet permission.
 - **Tests:** Robolectric
 
@@ -166,6 +166,8 @@ In Android Studio, right-click `app/src/test` and choose **Run 'Tests in test'**
 | `RemindersTest` | Reminder templates, the add form, the ID-number warning, Done / Returned / Renewed and history, remind later, archive, restore, delete, gentle wording, quiet areas, Home and Schedule |
 | `ChoresHabitsTest` | Chores (repeat, history, stars, filter), habits (check-ins, 7-day progress) and the Home summary |
 | `WhiteboardTest` | Drawing format, undo/redo, damaged files, saving and reopening, rotation, rename, duplicate, delete, Gallery export |
+| `ReminderAlarmsTest` | The one reminder alarm: several reminders at the same minute (one grouped notification), different times on one day, independent Done/Tomorrow, restarts, late delivery, time zones, daylight saving, no duplicates |
+| `SystemBarsTest` | Edge-to-edge: title bar, content and Home clear of the status bar, navigation bar and cutouts |
 | `ReminderSchedulingTest`, `RecurrenceTest`, `DatabaseMigrationTest`, `FamilyMembersTest`, `SettingsTest`, `SecurityTest` | Reminders and notifications, repeat dates, database upgrades and backups, family members, settings, security and privacy |
 | `ScreenshotTest` | Draws every screen to `app/build/screenshots/` in portrait, landscape, dark mode and on a small phone |
 

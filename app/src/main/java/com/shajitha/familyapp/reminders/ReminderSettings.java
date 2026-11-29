@@ -32,6 +32,9 @@ public final class ReminderSettings {
     }
 
     public static void setAlertsEnabled(Context context, boolean on) {
+        if (on && !alertsEnabled(context)) {
+            ReminderAlarms.startFresh(context); // alerts missed while off don't all ring at once
+        }
         prefs(context).edit().putBoolean(KEY_ALERTS, on).apply();
     }
 
@@ -93,6 +96,9 @@ public final class ReminderSettings {
     }
 
     public static void setQuietAreas(Context context, @NonNull java.util.Set<String> areas) {
+        if (!quietAreas(context).equals(areas)) {
+            ReminderAlarms.startFresh(context); // an area turned back on doesn't ring its old alerts
+        }
         prefs(context).edit().putStringSet(KEY_QUIET_AREAS, new java.util.HashSet<>(areas)).apply();
     }
 

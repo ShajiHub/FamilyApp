@@ -14,14 +14,15 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
-import com.shajitha.familyapp.MainActivity;
 import com.shajitha.familyapp.R;
 import com.shajitha.familyapp.data.AppDatabase;
+import com.shajitha.familyapp.data.FamilyDao;
 import com.shajitha.familyapp.data.FamilyMember;
 import com.shajitha.familyapp.data.Recurrence;
 import com.shajitha.familyapp.data.Reminder;
 
 import java.util.Calendar;
+import java.util.List;
 import java.util.TimeZone;
 
 /**
@@ -125,9 +126,7 @@ public final class Notifications {
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.notify_private_text));
 
-        Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent openApp = PendingIntent.getActivity(context, 0, open,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent openApp = openDueList(context); // FamilyApp's list of everything due
 
         NotificationCompat.Builder b = new NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_event)
@@ -149,6 +148,91 @@ public final class Notifications {
         return b;
     }
 
+    static final String GROUP = "familyapp_reminders";
+    static final int SUMMARY_ID = 9_999;
+
+    /**
+     * Shows the reminders that are due now. One reminder: its own notification. Several at the
+     * same moment, or anything shown late (phone off, Doze): each keeps its own notification with
+     * its own Done and Tomorrow buttons, gathered under one summary that makes the only sound.
+     * The lock screen shows only how many there are, never their titles.
+     */
+    public static boolean showReminders(@NonNull Context context, @NonNull List<Reminder> due, boolean late) {
+        if (due.isEmpty() || !ReminderSettings.alertsEnabled(context) || !allowed(context)) {
+            return false;
+        }
+        ensureChannels(context);
+        long now = ReminderScheduler.clock.now();
+        NotificationManagerCompat nm = NotificationManagerCompat.from(context);
+        FamilyDao dao = AppDatabase.get(context).dao();
+        try {
+            if (due.size() == 1) {
+                Reminder r = due.get(0);
+                nm.notify(reminderNotificationId(r.id), buildReminder(context, r, member(dao, r), now).build());
+                return true;
+            }
+            for (Reminder r : due) {
+                nm.notify(reminderNotificationId(r.id), buildReminder(context, r, member(dao, r), now)
+                        .setGroup(GROUP)
+                        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                        .build());
+            }
+            nm.notify(SUMMARY_ID, buildSummary(context, due, late).build());
+            return true;
+        } catch (SecurityException e) {
+            return false; // permission removed in the meantime
+        }
+    }
+
+    private static FamilyMember member(FamilyDao dao, Reminder r) {
+        return r.memberId == null ? null : dao.memberNow(r.memberId);
+    }
+
+    /** "3 reminders" (or "Reminders from earlier"), listing the titles when the phone is unlocked. */
+    static NotificationCompat.Builder buildSummary(@NonNull Context context, @NonNull List<Reminder> due, boolean late) {
+        int n = due.size();
+        String channel = reminderChannel(context);
+        boolean details = ReminderSettings.lockScreenDetails(context);
+        String title = late ? context.getString(R.string.notify_group_late)
+                : context.getResources().getQuantityString(R.plurals.notify_group_title, n, n);
+        String text = late ? context.getString(R.string.notify_overdue) : context.getString(R.string.notify_group_text);
+        NotificationCompat.InboxStyle style = new NotificationCompat.InboxStyle().setBigContentTitle(title);
+        for (Reminder r : due) {
+            style.addLine(r.title); // notes are never included
+        }
+        NotificationCompat.Builder publicVersion = new NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_event)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(context.getResources().getQuantityString(R.plurals.notify_group_public, n, n));
+        NotificationCompat.Builder b = new NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_event)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(style)
+                .setNumber(n)
+                .setGroup(GROUP)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(ReminderSettings.reminderSound(context) ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_LOW)
+                .setSilent(!ReminderSettings.reminderSound(context))
+                .setContentIntent(openDueList(context))
+                .setAutoCancel(true)
+                .setVisibility(details ? NotificationCompat.VISIBILITY_PUBLIC : NotificationCompat.VISIBILITY_PRIVATE);
+        if (!details) {
+            b.setPublicVersion(publicVersion.build());
+        }
+        return b;
+    }
+
+    /** Opens FamilyApp's list of everything that's due. */
+    static PendingIntent openDueList(Context context) {
+        Intent open = new Intent(context, com.shajitha.familyapp.RemindersActivity.class)
+                .putExtra(com.shajitha.familyapp.RemindersActivity.EXTRA_DUE, true)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, 2, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     /** Shows a reminder if alerts are turned on and allowed. Returns whether it was shown. */
     public static boolean showReminder(@NonNull Context context, @NonNull Reminder r) {
         if (!ReminderSettings.alertsEnabled(context) || !allowed(context) || !ReminderSettings.areaAlerts(context, r)) {
@@ -167,6 +251,26 @@ public final class Notifications {
 
     public static void cancelReminder(@NonNull Context context, long reminderId) {
         NotificationManagerCompat.from(context).cancel(reminderNotificationId(reminderId));
+        // When the last reminder of a group is dealt with, its summary goes too.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.app.NotificationManager nm = context.getSystemService(android.app.NotificationManager.class);
+            if (nm == null) {
+                return;
+            }
+            boolean summary = false, children = false;
+            for (android.service.notification.StatusBarNotification sbn : nm.getActiveNotifications()) {
+                if (GROUP.equals(sbn.getNotification().getGroup())) {
+                    if (sbn.getId() == SUMMARY_ID) {
+                        summary = true;
+                    } else {
+                        children = true;
+                    }
+                }
+            }
+            if (summary && !children) {
+                nm.cancel(SUMMARY_ID);
+            }
+        }
     }
 
     /** "Time's up" when the Timer finishes while FamilyApp is closed. */

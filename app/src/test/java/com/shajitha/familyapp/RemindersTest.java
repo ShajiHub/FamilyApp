@@ -376,11 +376,11 @@ public class RemindersTest {
             s.onActivity(a -> {
                 idle();
                 RecyclerView rv = a.findViewById(R.id.screenList);
-                // header, "Whenever you're ready", smoke alarms, "Later on", passport
-                assertEquals(5, rv.getAdapter().getItemCount());
+                // header, "Whenever you're ready", its date, smoke alarms, "Later on", its date, passport
+                assertEquals(7, rv.getAdapter().getItemCount());
                 assertEquals(a.getString(R.string.reminders_section_ready), ((TextView) row(rv, 1).itemView).getText().toString());
-                String details = ((TextView) row(rv, 2).itemView.findViewById(R.id.reminderDetails)).getText().toString();
-                assertTrue(details, details.contains(a.getString(R.string.notify_overdue)));
+                String heading = ((TextView) row(rv, 2).itemView).getText().toString();
+                assertTrue(heading, heading.contains(a.getString(R.string.notify_overdue)));
                 // Filter: Home & safety shows its safety note and only its reminders.
                 com.google.android.material.chip.ChipGroup chips = row(rv, 0).itemView.findViewById(R.id.remindersFilter);
                 for (int i = 0; i < chips.getChildCount(); i++) {
@@ -389,12 +389,73 @@ public class RemindersTest {
                     }
                 }
                 idle();
-                assertEquals(3, rv.getAdapter().getItemCount());
+                assertEquals(4, rv.getAdapter().getItemCount());
                 TextView note = row(rv, 0).itemView.findViewById(R.id.remindersNote);
                 assertEquals(View.VISIBLE, note.getVisibility());
                 assertEquals(a.getString(R.string.area_home_note), note.getText().toString());
             });
         }
+    }
+
+    @Test
+    public void sameTimeRemindersStaySeparateAndTheDueListGroupsByDateThenTime() {
+        Object[][] items = {{"Library book return", Reminder.TYPE_LIBRARY, "09:00", 0}, {"Doctor appointment", Reminder.TYPE_APPOINTMENT, "09:00", 0},
+                {"Swimming", Reminder.TYPE_OTHER, "16:00", 0}, {"Make the bed", Reminder.TYPE_CHORE, null, 0},
+                {"Drink water", Reminder.TYPE_HABIT, null, 0}, {"Pay the internet bill", Reminder.TYPE_OTHER, "08:00", -1},
+                {"Dentist", Reminder.TYPE_APPOINTMENT, "10:00", 1}};
+        for (Object[] it : items) {
+            Reminder r = Reminders.create((String) it[0], (String) it[1], day((Integer) it[3]), null);
+            r.dueTime = (String) it[2];
+            if (Reminder.TYPE_HABIT.equals(it[1])) {
+                r.repeatUnit = Recurrence.DAY;
+            }
+            Reminders.save(context, r);
+        }
+        android.content.Intent open = new android.content.Intent(context, RemindersActivity.class)
+                .putExtra(RemindersActivity.EXTRA_DUE, true);
+        try (ActivityScenario<RemindersActivity> s = ActivityScenario.launch(open)) {
+            s.onActivity(a -> {
+                idle();
+                assertEquals(a.getString(R.string.due_title), a.getTitle().toString());
+                RecyclerView rv = a.findViewById(R.id.screenList);
+                java.util.List<String> order = new java.util.ArrayList<>();
+                for (int i = 1; i < rv.getAdapter().getItemCount(); i++) {
+                    View v = row(rv, i).itemView;
+                    TextView title = v.findViewById(R.id.reminderTitle);
+                    order.add(title != null ? title.getText().toString() : "# " + ((TextView) v).getText());
+                }
+                // Yesterday first, then today: all-day first, then by time; same time = two separate rows.
+                assertTrue(order.get(0), order.get(0).startsWith("# ") && order.get(0).contains(a.getString(R.string.notify_overdue)));
+                assertEquals("Pay the internet bill", order.get(1));
+                assertTrue(order.get(2), order.get(2).startsWith("# " + a.getString(R.string.date_today)));
+                assertEquals(java.util.Arrays.asList("Drink water", "Make the bed", "Doctor appointment", "Library book return", "Swimming"),
+                        order.subList(3, 8));
+                assertEquals("tomorrow's isn't due yet", 8, order.size());
+
+                // Each one has its own button: ticking the habit for today leaves everything else alone.
+                int water = find(rv, "Drink water");
+                Button action = row(rv, water).itemView.findViewById(R.id.reminderAction);
+                assertEquals(a.getString(R.string.due_done_today), action.getText().toString());
+                action.performClick();
+                idle();
+                int doctor = find(rv, "Doctor appointment");
+                ((Button) row(rv, doctor).itemView.findViewById(R.id.reminderAction)).performClick();
+                idle();
+            });
+        }
+        int done = 0;
+        for (Reminder r : dao.allRemindersNow()) {
+            if (r.title.equals("Doctor appointment")) {
+                assertEquals(Reminder.STATUS_COMPLETED, r.status);
+            } else if (r.title.equals("Drink water")) {
+                assertEquals("checked in today: due again tomorrow", day(1), r.dueDate);
+            } else {
+                assertEquals(r.title, Reminder.STATUS_ACTIVE, r.status);
+                assertTrue(r.title, dao.historyNow(r.id).isEmpty());
+            }
+            done += dao.historyNow(r.id).size();
+        }
+        assertEquals(2, done);
     }
 
     @Test

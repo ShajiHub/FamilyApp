@@ -283,6 +283,10 @@ public interface FamilyDao {
             + "AND dueDate <= :lastDay ORDER BY dueDate, dueTime, title")
     LiveData<List<Reminder>> familyRemindersUntil(String lastDay);
 
+    /** Everything due today or earlier (any kind, including chores and habits), by date then time. */
+    @Query("SELECT * FROM reminders WHERE status = 'ACTIVE' AND dueDate <= :today ORDER BY dueDate, dueTime, title")
+    LiveData<List<Reminder>> dueReminders(String today);
+
     // ---------- Chores and habits (reminders of type CHORE / HABIT) ----------
     @Query("SELECT * FROM reminders WHERE type = :type AND status != 'ARCHIVED' ORDER BY status, dueDate, title")
     LiveData<List<Reminder>> remindersOfType(String type);

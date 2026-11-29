@@ -27,7 +27,6 @@ import com.shajitha.familyapp.data.FamilyMember;
 import com.shajitha.familyapp.data.Recurrence;
 import com.shajitha.familyapp.data.Reminder;
 import com.shajitha.familyapp.data.ReminderHistory;
-import com.shajitha.familyapp.reminders.Notifications;
 import com.shajitha.familyapp.reminders.ReminderTemplates;
 import com.shajitha.familyapp.reminders.Reminders;
 
@@ -43,6 +42,8 @@ public class RemindersActivity extends BaseActivity {
 
     /** Optional: open with one area selected (for example LIBRARY). */
     public static final String EXTRA_AREA = "area";
+    /** Open as the "Due now" list (from a reminder notification): everything due, by date and time. */
+    public static final String EXTRA_DUE = "due";
     static final String ALL = "ALL";
     /** How far ahead "Coming up" looks. */
     static final int COMING_UP_DAYS = 30;
@@ -52,6 +53,8 @@ public class RemindersActivity extends BaseActivity {
     private List<FamilyMember> members = new ArrayList<>();
     private String filter = ALL;
     private boolean showAll;
+    /** "Due now" mode: every reminder due today or earlier, including chores and habits. */
+    private boolean dueMode;
     private final RemindersAdapter adapter = new RemindersAdapter();
 
     public static Intent intent(Context context, @Nullable String area) {
@@ -80,7 +83,11 @@ public class RemindersActivity extends BaseActivity {
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
 
-        dao.familyReminders().observe(this, all -> {
+        dueMode = getIntent().getBooleanExtra(EXTRA_DUE, false);
+        if (dueMode) {
+            setTitle(R.string.due_title);
+        }
+        (dueMode ? dao.dueReminders(DataSetup.today()) : dao.familyReminders()).observe(this, all -> {
             reminders = all;
             adapter.rebuild();
         });
@@ -237,6 +244,9 @@ public class RemindersActivity extends BaseActivity {
 
     /** The main button's label: Returned for library books, Renewed for renewals, otherwise Done. */
     static int primaryLabel(Reminder r) {
+        if (Reminder.TYPE_HABIT.equals(r.type) && Reminder.STATUS_ACTIVE.equals(r.status)) {
+            return R.string.due_done_today;
+        }
         if (!Reminder.STATUS_ACTIVE.equals(r.status)) {
             return R.string.reminders_restore;
         }
@@ -250,7 +260,11 @@ public class RemindersActivity extends BaseActivity {
     }
 
     private void primary(Reminder r) {
-        if (!Reminder.STATUS_ACTIVE.equals(r.status)) {
+        if (Reminder.TYPE_HABIT.equals(r.type) && Reminder.STATUS_ACTIVE.equals(r.status)) {
+            Context app = getApplicationContext();
+            String today = DataSetup.today();
+            AppDatabase.write(() -> Reminders.checkIn(app, r.id, today)); // a habit: ticked for today
+        } else if (!Reminder.STATUS_ACTIVE.equals(r.status)) {
             run(r, "restore");
         } else if (Reminder.TYPE_RENEWAL.equals(r.type)) {
             renewed(r);
@@ -340,13 +354,22 @@ public class RemindersActivity extends BaseActivity {
     }
 
     private final class RemindersAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private static final int HEADER = 0, SECTION = 1, REMINDER = 2, MORE = 3;
+        private static final int HEADER = 0, SECTION = 1, REMINDER = 2, MORE = 3, DATE = 4;
         private final List<Object> rows = new ArrayList<>();
         private int hiddenCount;
         private boolean empty;
 
         void rebuild() {
             String today = DataSetup.today();
+            if (dueMode) {
+                rows.clear();
+                rows.add(HEADER);
+                addByDate(reminders);
+                hiddenCount = 0;
+                empty = reminders.isEmpty();
+                notifyDataSetChanged();
+                return;
+            }
             String soon = Recurrence.Day.parse(today).plusDays(COMING_UP_DAYS).toString();
             List<Reminder> ready = new ArrayList<>(), comingUp = new ArrayList<>(), later = new ArrayList<>(),
                     done = new ArrayList<>(), archived = new ArrayList<>();
@@ -386,7 +409,19 @@ public class RemindersActivity extends BaseActivity {
         private void add(int title, List<Reminder> items) {
             if (!items.isEmpty()) {
                 rows.add(getString(title));
-                rows.addAll(items);
+                addByDate(items);
+            }
+        }
+
+        /** A small date heading whenever the date changes; reminders are already in date, then time, order. */
+        private void addByDate(List<Reminder> items) {
+            String date = null;
+            for (Reminder r : items) {
+                if (!r.dueDate.equals(date)) {
+                    date = r.dueDate;
+                    rows.add(new DateHeading(dayLabel(date)));
+                }
+                rows.add(r);
             }
         }
 
@@ -399,6 +434,9 @@ public class RemindersActivity extends BaseActivity {
             if (row instanceof String) {
                 return SECTION;
             }
+            if (row instanceof DateHeading) {
+                return DATE;
+            }
             return (Integer) row == MORE ? MORE : HEADER;
         }
 
@@ -406,6 +444,7 @@ public class RemindersActivity extends BaseActivity {
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             int layout = viewType == REMINDER ? R.layout.item_reminder
+                    : viewType == DATE ? R.layout.item_reminder_date
                     : viewType == SECTION ? R.layout.item_section_title
                     : viewType == MORE ? R.layout.item_reminders_more : R.layout.item_reminders_header;
             return new RecyclerView.ViewHolder(LayoutInflater.from(parent.getContext()).inflate(layout, parent, false)) {
@@ -419,6 +458,8 @@ public class RemindersActivity extends BaseActivity {
             int type = getItemViewType(position);
             if (type == SECTION) {
                 ((TextView) v).setText((String) row);
+            } else if (type == DATE) {
+                ((TextView) v).setText(((DateHeading) row).text);
             } else if (type == REMINDER) {
                 bindReminder(v, (Reminder) row);
             } else if (type == MORE) {
@@ -434,6 +475,16 @@ public class RemindersActivity extends BaseActivity {
         }
 
         private void bindHeader(View v) {
+            TextView emptyText = v.findViewById(R.id.remindersEmpty);
+            emptyText.setVisibility(empty ? View.VISIBLE : View.GONE);
+            if (dueMode) {
+                ((TextView) v.findViewById(R.id.remindersIntro)).setText(R.string.due_intro);
+                emptyText.setText(R.string.due_empty);
+                v.findViewById(R.id.remindersAdd).setVisibility(View.GONE);
+                ((View) v.findViewById(R.id.remindersFilter).getParent()).setVisibility(View.GONE);
+                v.findViewById(R.id.remindersNote).setVisibility(View.GONE);
+                return;
+            }
             v.findViewById(R.id.remindersAdd).setOnClickListener(x -> RemindersActivity.this.add());
             ChipGroup chips = v.findViewById(R.id.remindersFilter);
             chips.removeAllViews();
@@ -447,7 +498,6 @@ public class RemindersActivity extends BaseActivity {
             if (area != null && area.note != 0) {
                 note.setText(area.note);
             }
-            v.findViewById(R.id.remindersEmpty).setVisibility(empty ? View.VISIBLE : View.GONE);
         }
 
         private void addChip(ChipGroup group, String key, String label) {
@@ -487,20 +537,46 @@ public class RemindersActivity extends BaseActivity {
         }
     }
 
-    /** "👧 Mia · Sat, Mar 14, 2027 · Coming up in 3 days · Repeats yearly · 🔕" */
+    /** A date heading in the list. */
+    static final class DateHeading {
+        final String text;
+
+        DateHeading(String text) {
+            this.text = text;
+        }
+    }
+
+    /** "Today · Sunday, November 29, 2026", "Tomorrow · …", or (gently) "… · Whenever you're ready". */
+    String dayLabel(String yyyyMmDd) {
+        String today = DataSetup.today();
+        String full;
+        try {
+            full = java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL)
+                    .format(new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(yyyyMmDd));
+        } catch (java.text.ParseException e) {
+            full = yyyyMmDd;
+        }
+        if (yyyyMmDd.equals(today)) {
+            return getString(R.string.date_header, getString(R.string.date_today), full);
+        }
+        if (yyyyMmDd.equals(Recurrence.Day.parse(today).plusDays(1).toString())) {
+            return getString(R.string.date_header, getString(R.string.date_tomorrow), full);
+        }
+        if (yyyyMmDd.compareTo(today) < 0) {
+            return getString(R.string.date_header, full, getString(R.string.notify_overdue));
+        }
+        return full;
+    }
+
+    /** "9:00 AM · 👧 Mia · Every year" (the date is in the heading above). */
     String details(Reminder r) {
         StringBuilder sb = new StringBuilder();
+        sb.append(r.dueTime != null ? RoutineEditor.formatTime(this, r.dueTime) : getString(R.string.event_all_day));
         FamilyMember m = Members.find(members, r.memberId);
         if (m != null) {
-            sb.append(Members.label(m)).append(" · ");
+            sb.append(" · ").append(Members.label(m));
         }
-        sb.append(RoutineEditor.formatDay(this, r.dueDate));
-        if (r.dueTime != null) {
-            sb.append(", ").append(RoutineEditor.formatTime(this, r.dueTime));
-        }
-        if (Reminder.STATUS_ACTIVE.equals(r.status)) {
-            sb.append(" · ").append(Notifications.dueText(this, r.dueDate, System.currentTimeMillis()));
-        } else if (Reminder.STATUS_COMPLETED.equals(r.status)) {
+        if (Reminder.STATUS_COMPLETED.equals(r.status)) {
             sb.append(" · ").append(getString(R.string.reminders_done_label));
         }
         String repeat = ReminderEditor.repeatText(this, r);

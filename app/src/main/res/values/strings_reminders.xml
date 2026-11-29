@@ -250,4 +250,23 @@
     <string name="feat_family_time_sub">Game nights, walks and visits</string>
     <string name="feat_hobby_reminders">Hobby Reminders</string>
     <string name="feat_hobby_reminders_sub">Time for reading, music, crafts and projects</string>
+
+    <!-- Several reminders at once (one gentle notification) and the "Due now" list -->
+    <plurals name="notify_group_title">
+        <item quantity="one">%1$d reminder</item>
+        <item quantity="other">%1$d reminders</item>
+    </plurals>
+    <string name="notify_group_late">Reminders from earlier</string>
+    <string name="notify_group_text">Tap to see them all</string>
+    <plurals name="notify_group_public">
+        <item quantity="one">A little reminder from FamilyApp</item>
+        <item quantity="other">%1$d little reminders from FamilyApp</item>
+    </plurals>
+    <string name="due_title">Due now</string>
+    <string name="due_intro">Everything that\'s due, by date and time. Each reminder has its own buttons, so you can deal with them one at a time, whenever you\'re ready.</string>
+    <string name="due_empty">Nothing is due right now. Enjoy your day!</string>
+    <string name="due_done_today">Done today</string>
+    <string name="date_today">Today</string>
+    <string name="date_tomorrow">Tomorrow</string>
+    <string name="date_header">%1$s · %2$s</string>
 </resources>

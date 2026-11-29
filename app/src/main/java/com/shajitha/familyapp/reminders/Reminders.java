@@ -284,11 +284,11 @@ public final class Reminders {
     @WorkerThread
     public static void delete(@NonNull Context context, long id) {
         Reminder r = dao(context).reminderNow(id);
-        ReminderScheduler.cancel(context, id);
         Notifications.cancelReminder(context, id);
         if (r != null) {
             dao(context).delete(r);
         }
+        ReminderScheduler.cancel(context, id); // the alarm is set again without it
     }
 
     /**
@@ -373,9 +373,7 @@ public final class Reminders {
     /** Schedules every active reminder again (app start, settings change, after a restore). */
     @WorkerThread
     public static void rescheduleAll(@NonNull Context context) {
-        for (Reminder r : dao(context).activeRemindersNow()) {
-            ReminderScheduler.schedule(context, r);
-        }
+        ReminderAlarms.reschedule(context); // one alarm for all of them
     }
 
     /** A new reminder with the suggested alerts for its type. */

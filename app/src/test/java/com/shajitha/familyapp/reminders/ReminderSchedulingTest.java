@@ -22,10 +22,6 @@ import androidx.core.app.NotificationCompat;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.work.Configuration;
-import androidx.work.WorkInfo;
-import androidx.work.WorkManager;
-import androidx.work.impl.WorkManagerImpl;
-import androidx.work.impl.model.WorkSpec;
 import androidx.work.testing.SynchronousExecutor;
 import androidx.work.testing.WorkManagerTestInitHelper;
 
@@ -69,6 +65,7 @@ public class ReminderSchedulingTest {
         now = at("2027-03-01", "08:00");
         ReminderScheduler.clock = () -> now;
         shadowOf((Application) context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        ReminderAlarms.resetForTests(context);
         ReminderSettings.setAlertsEnabled(context, true);
     }
 
@@ -93,30 +90,30 @@ public class ReminderSchedulingTest {
         return Reminders.save(context, r);
     }
 
-    private List<WorkInfo> work(long id) throws Exception {
-        return WorkManager.getInstance(context).getWorkInfosForUniqueWork(ReminderScheduler.workName(id)).get();
-    }
-
-    private WorkInfo pending(long id) throws Exception {
-        for (WorkInfo w : work(id)) {
-            if (w.getState() == WorkInfo.State.ENQUEUED || w.getState() == WorkInfo.State.BLOCKED) {
-                return w;
-            }
+    /**
+     * This reminder's next alert while the one reminder alarm is set (null when it has none).
+     * The one alarm is never later than any reminder's next alert.
+     */
+    private Long pending(long id) {
+        Reminder r = dao.reminderNow(id);
+        ShadowAlarmManager.ScheduledAlarm alarm = alarms().peekNextScheduledAlarm();
+        long next = r == null ? -1 : ReminderScheduler.nextAlert(context, r, now);
+        if (alarm == null || next < 0) {
+            return null;
         }
-        return null;
+        assertTrue("the one alarm comes first", alarm.getTriggerAtMs() <= next);
+        return next;
     }
 
-    private long delayOf(WorkInfo w) {
-        WorkSpec spec = WorkManagerImpl.getInstance(context).getWorkDatabase().workSpecDao().getWorkSpec(w.getId().toString());
-        return spec.initialDelay;
+    private long delayOf(Long at) {
+        return at - now;
     }
 
-    /** Runs the pending alert as if its time had come. */
-    private void fire(long id) throws Exception {
-        WorkInfo w = pending(id);
-        assertNotNull("an alert is scheduled", w);
-        now = now + delayOf(w);
-        WorkManagerTestInitHelper.getTestDriver(context).setInitialDelayMet(w.getId());
+    /** The one alarm rings: everything due is shown and the next alarm is set. */
+    private void fire(long id) {
+        assertNotNull("an alert is scheduled", pending(id));
+        now = ReminderAlarms.nextAlarm(context);
+        ReminderAlarms.deliverDue(context);
     }
 
     private List<Notification> shown() {
@@ -153,14 +150,9 @@ public class ReminderSchedulingTest {
         assertEquals(at("2027-03-31", "07:15") - now, delayOf(pending(id)));
     }
 
-    private int countPending(long id) throws Exception {
-        int n = 0;
-        for (WorkInfo w : work(id)) {
-            if (w.getState() == WorkInfo.State.ENQUEUED) {
-                n++;
-            }
-        }
-        return n;
+    private int countPending(long id) {
+        // One alarm for everything: at most one alarm is ever set.
+        return pending(id) == null ? 0 : alarms().getScheduledAlarms().size();
     }
 
     @Test
@@ -205,11 +197,12 @@ public class ReminderSchedulingTest {
     public void nothingIsShownWhenAlertsAreOffOrNotAllowed() throws Exception {
         long id = save("Haircut", Reminder.TYPE_APPOINTMENT, "2027-03-05", "1,0", Recurrence.NONE);
         ReminderSettings.setAlertsEnabled(context, false);
-        fire(id);
+        Reminders.rescheduleAll(context);
+        assertNull("alerts off: no alarm at all", pending(id));
         assertTrue(shown().isEmpty());
-        assertNotNull("still scheduled for later", pending(id));
 
         ReminderSettings.setAlertsEnabled(context, true);
+        Reminders.rescheduleAll(context); // what Settings does after the switch
         shadowOf((Application) context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS);
         fire(id);
         assertTrue("permission refused: nothing shown", shown().isEmpty());
@@ -326,7 +319,8 @@ public class ReminderSchedulingTest {
         ids.add(save("B", Reminder.TYPE_LIBRARY, "2027-03-20", null, Recurrence.WEEK));
         long archived = save("C", Reminder.TYPE_OTHER, "2027-03-20", null, Recurrence.NONE);
         Reminders.archive(context, archived);
-        WorkManager.getInstance(context).cancelAllWork(); // as if the schedule had been lost
+        // As if the schedule had been lost (for example a phone restart clears alarms).
+        ((AlarmManager) context.getSystemService(Context.ALARM_SERVICE)).cancel(ReminderAlarms.pendingIntent(context));
         for (long id : ids) {
             assertNull(pending(id));
         }
@@ -357,7 +351,7 @@ public class ReminderSchedulingTest {
         ReminderSettings.setTimerAlerts(context, true);
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
         TimerAlarm.schedule(context, end);
-        ShadowAlarmManager.ScheduledAlarm alarm = alarms().getNextScheduledAlarm();
+        ShadowAlarmManager.ScheduledAlarm alarm = alarms().peekNextScheduledAlarm();
         assertNotNull(alarm);
         assertEquals(end, alarm.getTriggerAtMs());
         assertTrue(TimerAlarm.canBeExact(context));

@@ -92,3 +92,33 @@ Encryption, using only Android's built-in crypto (no extra library):
 - A backup only contains what existed when it was made.
 - The file is only as safe as the place it's kept and the password protecting it.
 - There is no automatic or cloud backup; the family chooses when and where to save.
+
+## Review and recommendation (Phase 4.1)
+
+The design above stays the plan. To keep it simple for families:
+
+1. **Two buttons** in Settings → Your data: **Save a backup** and **Restore a backup**, each a short,
+   plain-language sequence. Nothing else is required, and it's completely optional.
+2. **A passphrase, not a code:** suggest four or more ordinary words (with a simple strength hint).
+   FamilyApp never stores or sends it. It says once, clearly, that a forgotten passphrase means the
+   backup can't be opened, and suggests writing it down somewhere safe, away from the backup file.
+3. **Save anywhere the family already uses**: Downloads, a USB stick, an SD card, or a cloud drive app
+   they already have, through Android's own "Save to…" screen. No account, subscription or paid service,
+   and no storage permission.
+4. **Gentle, optional reminder**: "Last backup: 14 Mar 2027", and the existing "Back up important files"
+   reminder template if they want one.
+5. **Keep Android's own backup and device-to-device transfer** (already allowed, without the safety
+   copies): they're the only automatic route and need nothing from FamilyApp.
+
+### If a phone is lost and there is no backup
+
+FamilyApp has no server and no account, on purpose: family information never leaves the phone. That
+also means there is **no other copy**. If the phone is lost, broken or reset:
+
+- **With Android's own backup turned on** (Settings → System → Backup, with a Google account): setting
+  up a new phone with the same account restores FamilyApp's data (encrypted with the phone's screen
+  lock on Android 9 and newer).
+- **With the old phone still working:** Android's phone-to-phone transfer copies it when setting up the
+  new phone.
+- **Otherwise, the information can't be recovered** by FamilyApp or anyone else. The app and the
+  About page say so plainly; the optional backup above is the remedy.
