@@ -29,8 +29,9 @@ import java.util.TimeZone;
  * reminders. When it rings, every reminder due by then is shown (several at the same minute share
  * one gentle, grouped notification) and the next alarm is set. Nothing runs between alerts.
  *
- * <p>Each alert is remembered as "reminder, date, which alert" (for example "12|2027-03-14|1" for
- * one day before), so a clock change, time-zone move, restart or app update can never show it twice.
+ * <p>Each alert is remembered as "reminder, date, which alert, time" (for example
+ * "12|2027-03-14|1|09:00" for one day before at 9:00), so a clock change, time-zone move, restart or
+ * app update can never show it twice, while a new time on the same day still rings.
  * Alerts whose time had already passed when a reminder was created or last changed are skipped.
  * Nothing here completes, deletes or changes a reminder, except clearing a used "remind me later".
  *
@@ -77,13 +78,14 @@ public final class ReminderAlarms {
         if (due == null || !Reminder.STATUS_ACTIVE.equals(r.status)) {
             return list;
         }
-        String time = r.alertTime != null ? r.alertTime : ReminderSettings.alertTime(context);
+        String time = ReminderSettings.effectiveAlertTime(context, r);
         TimeZone zone = TimeZone.getDefault();
         for (int days : Recurrence.parseAlertDays(r.alertDays)) {
             long at = Recurrence.alertMoment(due, days, time, zone);
             // "Remind me later" replaces the alerts before it.
             if (r.snoozedUntil == null || at >= r.snoozedUntil) {
-                list.add(new Alert(r, at, r.id + "|" + r.dueDate + "|" + days));
+                // Includes the time: moving a reminder to a new time on the same day rings again.
+                list.add(new Alert(r, at, r.id + "|" + r.dueDate + "|" + days + "|" + time));
             }
         }
         if (r.snoozedUntil != null) {
@@ -95,7 +97,8 @@ public final class ReminderAlarms {
 
     /** Alerts that may still be shown: after the reminder was last changed, and not shown yet. */
     private static boolean pending(Alert a, long baseline, Set<String> delivered) {
-        return a.at > baseline && a.at > a.reminder.updatedAt && !delivered.contains(a.key);
+        return a.at > baseline && a.at > a.reminder.updatedAt && !delivered.contains(a.key)
+                && !delivered.contains(a.key.substring(0, a.key.lastIndexOf('|'))); // recorded by version 2.0.x (no time)
     }
 
     private static List<Reminder> active(Context context) {
@@ -244,7 +247,8 @@ public final class ReminderAlarms {
         }
         Set<String> kept = new HashSet<>();
         for (String key : delivered) {
-            String prefix = key.startsWith(key.split("\\|")[0] + "|later|") ? key : key.substring(0, key.lastIndexOf('|') + 1);
+            String[] parts = key.split("\\|");
+            String prefix = parts.length > 1 && "later".equals(parts[1]) ? key : parts[0] + "|" + (parts.length > 1 ? parts[1] : "") + "|";
             if (current.contains(prefix)) {
                 kept.add(key);
             }

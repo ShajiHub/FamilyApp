@@ -195,11 +195,13 @@ public class RemindersTest {
         assertEquals("Passport renewal", r.title);
         assertEquals(Reminder.TYPE_RENEWAL, r.type);
         assertEquals(ReminderTemplates.DOCUMENTS, r.category);
-        assertEquals("180,90,30", r.alertDays);
+        assertEquals("on the date, plus the early reminders (on by default for renewals)",
+                new java.util.HashSet<>(java.util.Arrays.asList(0, 30, 90, 180)), new java.util.HashSet<>(Recurrence.parseAlertDays(r.alertDays)));
         assertEquals(today, r.dueDate);
         assertNull(r.notes);
         assertNull(r.memberId);
-        assertNull(r.dueTime);
+        assertEquals("one time: the visible default in \"When to remind me\"", r.dueTime, r.alertTime);
+        assertNotNull(r.dueTime);
     }
 
     @Test

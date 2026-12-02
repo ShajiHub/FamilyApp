@@ -177,7 +177,7 @@ public class ReminderSchedulingTest {
         assertEquals("A little reminder from FamilyApp", n.publicVersion.extras.getString(NotificationCompat.EXTRA_TEXT));
         assertFalse(n.publicVersion.extras.toString().contains("Dentist"));
         assertFalse("notes never shown", n.extras.toString().contains("Private note"));
-        assertEquals(2, n.actions.length);
+        assertEquals("Done, Snooze 10 min, Reschedule", 3, n.actions.length);
         assertTrue(n.actions[0].actionIntent.isImmutable());
 
         // Next: 1 day before, at 9:00 on 2027-03-09.

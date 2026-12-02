@@ -38,7 +38,20 @@ public final class ReminderSettings {
         prefs(context).edit().putBoolean(KEY_ALERTS, on).apply();
     }
 
-    /** Time of day for reminder alerts (HH:mm). Default 9:00. */
+    /**
+     * The time a reminder notifies. From version 2.1 every reminder with a notification stores its
+     * own time ("When to remind me"). Reminders made earlier without one keep using the time that
+     * was set in Settings then (default 9:00), so their alerts don't change.
+     */
+    @NonNull
+    public static String effectiveAlertTime(Context context, @NonNull Reminder r) {
+        return r.alertTime != null ? r.alertTime : alertTime(context);
+    }
+
+    /**
+     * The app-wide alert time from version 2.0 (Settings → Alert time, now removed). Only used for
+     * older reminders without a time of their own, and as the default for chores and habits.
+     */
     @NonNull
     public static String alertTime(Context context) {
         String t = prefs(context).getString(KEY_ALERT_TIME, DEFAULT_ALERT_TIME);

@@ -105,7 +105,27 @@ public final class ReminderTemplates {
             return new Template(area, title, p[0], p[1], Integer.parseInt(p[2]), p[3]);
         }
 
-        /** A new (unsaved) reminder from this template, due on {@code dueDate}. */
+        /** Early reminders this template offers ("180,90,30"), at the same time of day; "" for none. */
+        @NonNull
+        public String earlyDays() {
+            java.util.List<Integer> early = new ArrayList<>();
+            for (int d : Recurrence.parseAlertDays(alertDays)) {
+                if (d > 0) {
+                    early.add(d);
+                }
+            }
+            return Recurrence.formatAlertDays(early);
+        }
+
+        /** Early reminders start ticked for renewals and library books, unticked otherwise. */
+        public boolean earlyOnByDefault() {
+            return Reminder.TYPE_RENEWAL.equals(type) || Reminder.TYPE_LIBRARY.equals(type);
+        }
+
+        /**
+         * A new (unsaved) reminder from this template, due on {@code dueDate}. It notifies on that
+         * date at the time chosen in the form, plus the early reminders if they start ticked.
+         */
         @NonNull
         public Reminder newReminder(@NonNull String dueDate) {
             Reminder r = new Reminder();
@@ -115,7 +135,8 @@ public final class ReminderTemplates {
             r.dueDate = dueDate;
             r.repeatUnit = repeatUnit;
             r.repeatInterval = repeatInterval;
-            r.alertDays = alertDays;
+            String early = earlyDays();
+            r.alertDays = earlyOnByDefault() && !early.isEmpty() ? "0," + early : "0";
             Recurrence.Day d = Recurrence.Day.parse(dueDate);
             r.anchorDay = d == null ? 0 : d.day;
             return r;

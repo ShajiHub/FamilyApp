@@ -1,7 +1,6 @@
 package com.shajitha.familyapp;
 
 import android.Manifest;
-import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -17,14 +16,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.shajitha.familyapp.data.AppDatabase;
-import com.shajitha.familyapp.data.Recurrence;
 import com.shajitha.familyapp.reminders.Notifications;
 import com.shajitha.familyapp.reminders.ReminderSettings;
 import com.shajitha.familyapp.reminders.Reminders;
 import com.shajitha.familyapp.reminders.TimerAlarm;
 
-import java.text.SimpleDateFormat;
-import java.util.Locale;
 
 /**
  * Settings for alerts. Notification permission is only asked for when the family turns alerts on;
@@ -73,7 +69,7 @@ public class SettingsActivity extends BaseActivity {
         reminderSound.setOnCheckedChangeListener((b, on) -> ReminderSettings.setReminderSound(this, on));
         findViewById(R.id.previewChime).setOnClickListener(v -> com.shajitha.familyapp.reminders.Sounds.playChime(this));
 
-        findViewById(R.id.settingAlertTime).setOnClickListener(v -> pickAlertTime());
+        findViewById(R.id.nextAlertAllow).setOnClickListener(v -> openExactAlarmSettings());
         findViewById(R.id.settingAreas).setOnClickListener(v -> pickAreas());
         findViewById(R.id.exactAllow).setOnClickListener(v -> openExactAlarmSettings());
         findViewById(R.id.openNotificationSettings).setOnClickListener(v -> openNotificationSettings());
@@ -82,7 +78,33 @@ public class SettingsActivity extends BaseActivity {
         if (BuildConfig.DEBUG) {
             findViewById(R.id.developerCard).setVisibility(View.VISIBLE);
             findViewById(R.id.testReminder).setOnClickListener(v -> sendTestReminder());
+            findViewById(R.id.deleteTestReminders).setOnClickListener(v -> confirmDeleteTestReminders());
         }
+    }
+
+    /**
+     * Debug builds only, pressed by the tester: deletes reminders made in Reminders &amp; Renewals and
+     * their history (and history left by reminders deleted earlier). Chores, habits and their
+     * history, family members, checklists, events, drawings and everything else stay. Never runs
+     * on its own and isn't part of any app update.
+     */
+    private void confirmDeleteTestReminders() {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_delete_test_title)
+                .setMessage(R.string.settings_delete_test_message)
+                .setPositiveButton(R.string.delete, (d, w) -> {
+                    android.content.Context app = getApplicationContext();
+                    AppDatabase.write(() -> {
+                        int[] counts = Reminders.deleteFamilyRemindersForTesting(app);
+                        runOnUiThread(() -> {
+                            android.widget.Toast.makeText(this, getString(R.string.settings_delete_test_done, counts[0], counts[1]),
+                                    android.widget.Toast.LENGTH_LONG).show();
+                            refresh();
+                        });
+                    });
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private void sendTestReminder() {
@@ -139,6 +161,15 @@ public class SettingsActivity extends BaseActivity {
         sw.setOnCheckedChangeListener((b, checked) -> onSwitch(sw, checked));
         if (sw == alerts) {
             ReminderSettings.setAlertsEnabled(this, on);
+            if (on && Build.VERSION.SDK_INT >= 31 && !TimerAlarm.canBeExact(this)) {
+                // Android 14+ turns exact alarms off by default: offer on-time reminders once more.
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.settings_on_time_title)
+                        .setMessage(R.string.settings_on_time_message)
+                        .setPositiveButton(R.string.settings_allow_on_time, (d, w) -> openExactAlarmSettings())
+                        .setNegativeButton(R.string.settings_not_now, null)
+                        .show();
+            }
             rescheduleReminders(); // off: the alarm is cancelled, so the phone isn't woken for nothing
         } else if (sw == timerAlerts) {
             ReminderSettings.setTimerAlerts(this, on);
@@ -162,8 +193,9 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void refresh() {
-        String time = ReminderSettings.alertTime(this);
-        ((TextView) findViewById(R.id.alertTimeValue)).setText(formatTime(time));
+        ((TextView) findViewById(R.id.nextAlertValue)).setText(nextAlertText());
+        findViewById(R.id.nextAlertAllow).setVisibility(Build.VERSION.SDK_INT >= 31 && alerts.isChecked()
+                && !TimerAlarm.canBeExact(this) ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.settingAreasValue)).setText(areasText());
         boolean blocked = (alerts.isChecked() || timerAlerts.isChecked() || Build.VERSION.SDK_INT < 33)
                 && !Notifications.allowed(this);
@@ -171,14 +203,6 @@ public class SettingsActivity extends BaseActivity {
         boolean exact = TimerAlarm.canBeExact(this);
         ((TextView) findViewById(R.id.exactStatus)).setText(exact ? R.string.settings_exact_on : R.string.settings_exact_off);
         findViewById(R.id.exactAllow).setVisibility(!exact && Build.VERSION.SDK_INT >= 31 ? View.VISIBLE : View.GONE);
-    }
-
-    private String formatTime(String hhmm) {
-        try {
-            return DateFormat.getTimeFormat(this).format(new SimpleDateFormat("HH:mm", Locale.US).parse(hhmm));
-        } catch (Exception e) {
-            return hhmm;
-        }
     }
 
     /** Turn alerts on or off for whole areas (Documents, Bills, Pets, ...). Reminders themselves stay. */
@@ -222,13 +246,20 @@ public class SettingsActivity extends BaseActivity {
         return sb.length() == 0 ? getString(R.string.settings_areas_all_on) : getString(R.string.settings_areas_some_off, sb);
     }
 
-    private void pickAlertTime() {
-        int[] t = Recurrence.parseTime(ReminderSettings.alertTime(this));
-        new TimePickerDialog(this, (picker, h, m) -> {
-            ReminderSettings.setAlertTime(this, String.format(Locale.US, "%02d:%02d", h, m));
-            rescheduleReminders();
-            refresh();
-        }, t[0], t[1], DateFormat.is24HourFormat(this)).show();
+    /** "Tue, Dec 2, 3:05 PM · on time" / "… · may be a few minutes late" / "None waiting". */
+    String nextAlertText() {
+        if (!alerts.isChecked()) {
+            return getString(R.string.settings_next_alerts_off);
+        }
+        long at = com.shajitha.familyapp.reminders.ReminderAlarms.nextAlarm(this);
+        if (at < 0) {
+            return getString(R.string.settings_next_none);
+        }
+        java.util.Date d = new java.util.Date(at);
+        String when = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(d) + ", "
+                + DateFormat.getTimeFormat(this).format(d);
+        return getString(R.string.settings_next_value, when, getString(TimerAlarm.canBeExact(this)
+                ? R.string.settings_next_on_time : R.string.settings_next_maybe_late));
     }
 
     private void openExactAlarmSettings() {

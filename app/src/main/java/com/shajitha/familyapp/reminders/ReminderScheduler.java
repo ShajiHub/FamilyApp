@@ -27,6 +27,12 @@ public final class ReminderScheduler {
 
     static Clock clock = System::currentTimeMillis;
 
+    /** Tests: pretend it's {@code millis} (null = the real time). */
+    @androidx.annotation.VisibleForTesting
+    public static void setTimeForTests(@androidx.annotation.Nullable Long millis) {
+        clock = millis == null ? System::currentTimeMillis : () -> millis;
+    }
+
     private ReminderScheduler() {
     }
 
@@ -40,7 +46,7 @@ public final class ReminderScheduler {
         if (due == null || !Reminder.STATUS_ACTIVE.equals(r.status)) {
             return -1;
         }
-        String time = r.alertTime != null ? r.alertTime : ReminderSettings.alertTime(context);
+        String time = ReminderSettings.effectiveAlertTime(context, r);
         return Recurrence.nextAlert(due, Recurrence.parseAlertDays(r.alertDays), time, r.snoozedUntil, now,
                 TimeZone.getDefault());
     }

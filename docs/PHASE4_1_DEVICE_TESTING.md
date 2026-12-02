@@ -36,18 +36,57 @@ phones. Mark each ✅ or ❌; for any ❌ take a screenshot and copy any red err
 - [ ] Dark mode and the largest font size: everything readable.
 - [ ] Repeat a few screens on the **Android 10** emulator.
 
+## 1a. Start fresh: delete your old test reminders (once)
+
+Your earlier test reminders were saved with the old, confusing alert settings. To start clean
+**without touching anything else**:
+
+1. Run the **debug** build (section 0).
+2. Home ⋮ → **Settings** → scroll to **For testing (debug builds only)** → **Delete test reminders**.
+3. Read the message and tap **Delete**. (Cancel keeps everything.)
+
+This removes every reminder in Reminders & Renewals, its history, its pending alerts and its
+notifications. **Chores, habits (and their history), family members, checklists, calendar events,
+drawings, meals and settings are kept.** The button exists only in debug builds and only runs when
+you press it; it is never part of an update.
+
+## 1b. The simple reminder form
+
+- [ ] Reminders & Renewals → Add a reminder → any area → **My own reminder**: the form shows Title,
+      **Date**, **When to remind me**, Repeat, For and **Send me a reminder**. No alert days or alert time.
+- [ ] Set today and a time **3 minutes from now**. The line under the switch says "You'll get a
+      notification on … at …". Save. **The notification arrives at that time.** (This is the case that
+      failed before.)
+- [ ] Settings → **Next reminder** shows that date and time, "on time" or "may be a few minutes late".
+      If it says "may be a few minutes late", tap **Allow on-time reminders** and allow it.
+- [ ] Choose a time that has already passed: the form says so instead of saving a reminder that would
+      never ring.
+- [ ] Documents & cards → Passport renewal: **Also remind me earlier** is ticked (about 6 months,
+      about 3 months and 30 days before, at the same time of day). Untick it to get only the date.
+- [ ] Settings no longer has **Alert time**.
+
+## 1c. Snooze, Done, Reschedule
+
+- [ ] When a reminder notifies, it has **Done**, **Snooze 10 min** and **Reschedule**.
+- [ ] Snooze: it comes back 10 minutes later. After the **third** snooze, only Done and Reschedule
+      remain. The reminder's date never changes and nothing is marked done.
+- [ ] Tap the notification: **Due now** lists it with Done, Snooze 10 min and Reschedule.
+- [ ] Reschedule: pick a new date and time; it notifies then, with 3 snoozes again.
+- [ ] Two reminders at the same minute: one sound, one group; Snooze or Done on one leaves the other.
+- [ ] A daily reminder: Done moves it to tomorrow at the same time, with 3 snoozes again.
+
 ## 2. Reminders: one alarm, several at the same time
 
 Settings → turn on **Reminder alerts**. For on-time alerts, also allow **Alarms & reminders**
-(Settings → Allow exact timing). In each test set the alert a few minutes ahead (Reminder →
-More options → When to remind me: "On the day" and an alert time).
+(Settings → Allow exact timing). In each test set **Date** and **When to remind me** a
+few minutes ahead.
 
 - [ ] **Two at the same minute** (e.g. "Doctor appointment" and "Library book return" at 9:00 or a
       time 3 minutes away): **one** sound; the shade shows "2 reminders", and expanding it shows both,
-      each with its own **Done** and **Tomorrow**.
+      each with its own **Done**, **Snooze 10 min** and **Reschedule**.
 - [ ] Lock the phone first: the lock screen shows only "2 little reminders from FamilyApp".
 - [ ] **Done** on one: only that one is completed (check its History); the other stays.
-- [ ] **Tomorrow** on the other: it comes back tomorrow at the same time, by itself.
+- [ ] **Snooze 10 min** on the other: it comes back 10 minutes later, by itself.
 - [ ] **Five or more** at the same minute: still one sound and one group.
 - [ ] **Same day, different times** (e.g. 2 and 4 minutes ahead): two separate notifications at their
       own times.

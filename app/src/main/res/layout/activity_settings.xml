@@ -59,13 +59,11 @@
                     android:id="@+id/settingAlerts"
                     layout="@layout/item_setting_switch" />
 
+                <!-- What's scheduled: the next reminder notification, and whether it will be on time. -->
                 <LinearLayout
-                    android:id="@+id/settingAlertTime"
+                    android:id="@+id/settingNextAlert"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
                     android:minHeight="56dp"
                     android:orientation="vertical"
                     android:paddingTop="@dimen/space_s"
@@ -74,16 +72,24 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/settings_alert_time"
+                        android:text="@string/settings_next_alert"
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textColor="?attr/colorOnSurface" />
 
                     <TextView
-                        android:id="@+id/alertTimeValue"
+                        android:id="@+id/nextAlertValue"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="?attr/colorPrimary" />
+
+                    <Button
+                        android:id="@+id/nextAlertAllow"
+                        style="@style/Widget.FamilyApp.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/settings_allow_on_time"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <include
@@ -231,6 +237,19 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_s"
                     android:text="@string/settings_test_reminder" />
+
+                <TextView
+                    style="@style/FamilyApp.Hint"
+                    android:layout_marginTop="@dimen/space_l"
+                    android:text="@string/settings_delete_test_summary" />
+
+                <Button
+                    android:id="@+id/deleteTestReminders"
+                    style="@style/Widget.FamilyApp.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_s"
+                    android:text="@string/settings_delete_test" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

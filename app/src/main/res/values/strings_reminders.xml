@@ -183,7 +183,6 @@
     <string name="reminders_restore">Restore</string>
     <string name="reminders_later">Remind me tomorrow</string>
     <string name="reminders_later_done">OK, a little reminder tomorrow.</string>
-    <string name="reminders_move">Choose another date</string>
     <string name="reminders_new_expiry_date">New expiry date</string>
     <string name="reminders_new_return_date">New return date</string>
     <string name="reminders_history">History</string>
@@ -199,13 +198,10 @@
     <string name="reminder_edit_title">Edit reminder</string>
     <string name="reminder_title_hint">What to remember</string>
     <string name="reminder_date">Date</string>
-    <string name="reminder_time_optional">Time (optional)</string>
     <string name="reminder_notify">Send me a reminder</string>
     <string name="reminder_no_alerts">No notification. It will still show in your list.</string>
-    <string name="reminder_alert_summary">%1$s, at %2$s</string>
     <string name="reminder_more_options">More options</string>
     <string name="reminder_fewer_options">Fewer options</string>
-    <string name="reminder_alert_days">When to remind me</string>
     <string name="reminder_area">Kind of reminder</string>
     <string name="reminder_note_hint">Short note (optional)</string>
     <string name="reminder_privacy_hint">Please don\'t enter ID, card, licence or account numbers. FamilyApp only needs the date.</string>
@@ -269,4 +265,33 @@
     <string name="date_today">Today</string>
     <string name="date_tomorrow">Tomorrow</string>
     <string name="date_header">%1$s · %2$s</string>
+
+    <!-- One date and one time ("When to remind me"), Snooze 10 min, Reschedule (version 2.1) -->
+    <string name="reminder_when">When to remind me</string>
+    <string name="reminder_choose_time">Choose when to remind you</string>
+    <string name="reminder_alert_at">You\'ll get a notification on %1$s at %2$s.</string>
+    <string name="reminder_time_passed">That time has already passed. Choose a later time.</string>
+    <string name="reminder_early">Also remind me earlier: %1$s</string>
+    <string name="reminder_early_and">" and "</string>
+    <string name="notify_action_snooze">Snooze 10 min</string>
+    <string name="notify_action_reschedule">Reschedule</string>
+    <string name="notify_when_time">%1$s · %2$s</string>
+    <string name="reminders_snooze">Snooze 10 min</string>
+    <string name="reminders_reschedule">Reschedule</string>
+    <string name="reminders_snoozed">Snoozed. It will remind you again in 10 minutes.</string>
+    <string name="settings_next_alert">Next reminder</string>
+    <string name="settings_next_value">%1$s · %2$s</string>
+    <string name="settings_next_on_time">on time</string>
+    <string name="settings_next_maybe_late">may be a few minutes late</string>
+    <string name="settings_next_none">None waiting</string>
+    <string name="settings_next_alerts_off">Turn on Reminder alerts to get notifications</string>
+    <string name="settings_allow_on_time">Allow on-time reminders</string>
+    <string name="settings_not_now">Not now</string>
+    <string name="settings_on_time_title">On-time reminders</string>
+    <string name="settings_on_time_message">Android may show reminders a few minutes late unless FamilyApp is allowed to use \"Alarms &amp; reminders\". Allow it, so each reminder comes at exactly the time you choose?</string>
+    <string name="settings_delete_test">Delete test reminders</string>
+    <string name="settings_delete_test_summary">For a fresh start while testing: removes everything in Reminders &amp; Renewals and its history. Chores, habits, family members, checklists, events, drawings and everything else are kept.</string>
+    <string name="settings_delete_test_title">Delete all test reminders?</string>
+    <string name="settings_delete_test_message">Every reminder in Reminders &amp; Renewals and its history will be deleted and its alerts cancelled. Chores, habits and all your other information stay. This can\'t be undone.</string>
+    <string name="settings_delete_test_done">Deleted %1$d reminders and %2$d history entries.</string>
 </resources>

@@ -162,7 +162,7 @@ public class ReminderAlarmsTest {
         for (Notification n : kids) {
             assertEquals(sum.getGroup(), n.getGroup());
             assertEquals("only the summary makes a sound", Notification.GROUP_ALERT_SUMMARY, n.getGroupAlertBehavior());
-            assertEquals("own Done and Tomorrow buttons", 2, n.actions.length);
+            assertEquals("own Done, Snooze and Reschedule buttons", 3, n.actions.length);
             assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility);
         }
         // Lock screen: nothing private.

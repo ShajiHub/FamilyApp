@@ -16,14 +16,13 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
-import com.google.android.material.chip.Chip;
-import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.shajitha.familyapp.data.AppDatabase;
+import com.shajitha.familyapp.data.DataSetup;
 import com.shajitha.familyapp.data.FamilyMember;
 import com.shajitha.familyapp.data.Recurrence;
 import com.shajitha.familyapp.data.Reminder;
@@ -36,8 +35,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The one add/edit form for every kind of reminder: title, date and optional time, repeat, who it's
- * for, and whether to notify. Alert days, alert time, area and a note are under "More options".
+ * The one add/edit form for every kind of reminder: title, date, "When to remind me" (the
+ * notification time), repeat, who it's for and "Send me a reminder". Renewal templates also offer
+ * early reminders at the same time of day. Kind and a note are under "More options".
  */
 final class ReminderEditor {
 
@@ -77,20 +77,6 @@ final class ReminderEditor {
                 : context.getString(R.string.repeat_custom, r.repeatInterval);
     }
 
-    /** "1 day before · 9:00 AM" */
-    static String alertSummary(Context context, String alertDays, @Nullable String alertTime) {
-        List<Integer> days = Recurrence.parseAlertDays(alertDays);
-        if (days.isEmpty()) {
-            return context.getString(R.string.reminder_no_alerts);
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int d : days) {
-            sb.append(sb.length() == 0 ? "" : ", ").append(alertLabel(context, d));
-        }
-        String time = alertTime != null ? alertTime : ReminderSettings.alertTime(context);
-        return context.getString(R.string.reminder_alert_summary, sb.toString(), RoutineEditor.formatTime(context, time));
-    }
-
     static String alertLabel(Context context, int days) {
         for (int i = 0; i < ALERT_DAYS.length; i++) {
             if (ALERT_DAYS[i] == days) {
@@ -100,25 +86,66 @@ final class ReminderEditor {
         return context.getResources().getQuantityString(R.plurals.alert_days_before, days, days);
     }
 
-    /**
-     * Shows the form. {@code r} is either a saved reminder (edit) or a new one (id 0) made from a
-     * template or blank; nothing is saved until Save.
-     */
+    /** The early reminders offered for a reminder: its own days before (other than "on the day"). */
+    static String earlyDaysOf(@NonNull Reminder r) {
+        List<Integer> early = new ArrayList<>();
+        for (int d : Recurrence.parseAlertDays(r.alertDays)) {
+            if (d > 0) {
+                early.add(d);
+            }
+        }
+        return Recurrence.formatAlertDays(early);
+    }
+
+    /** "about 6 months, about 3 months and 30 days before" */
+    static String earlyText(Context context, String earlyDays) {
+        List<Integer> days = new ArrayList<>(Recurrence.parseAlertDays(earlyDays));
+        java.util.Collections.sort(days, java.util.Collections.reverseOrder());
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < days.size(); i++) {
+            String label = alertLabel(context, days.get(i));
+            sb.append(i == 0 ? "" : i == days.size() - 1 ? context.getString(R.string.reminder_early_and) : ", ").append(label);
+        }
+        return sb.toString();
+    }
+
+    /** A sensible, visible starting time for a new reminder: the next full hour today, else 9:00. */
+    static String defaultTime(String date) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        if (date.equals(DataSetup.today())) {
+            int hour = c.get(java.util.Calendar.HOUR_OF_DAY);
+            return hour < 23 ? String.format(Locale.US, "%02d:00", hour + 1) : "23:59";
+        }
+        return "09:00";
+    }
+
+    /** For editing: the reminder's own early reminders (if any) are offered again. */
     static AlertDialog show(@NonNull Context context, @NonNull Reminder r, @Nullable List<FamilyMember> members) {
+        return show(context, r, members, earlyDaysOf(r));
+    }
+
+    /**
+     * Shows the form. {@code r} is a saved reminder (edit) or a new one (id 0) from a template or
+     * blank; nothing is saved until Save. "Date" + "When to remind me" is exactly when the
+     * notification comes. {@code offeredEarly} ("180,90,30") are early reminders the checkbox offers
+     * (at the same time of day), or empty for none.
+     */
+    static AlertDialog show(@NonNull Context context, @NonNull Reminder r, @Nullable List<FamilyMember> members,
+                            @NonNull String offeredEarly) {
         boolean isNew = r.id == 0;
         View view = LayoutInflater.from(context).inflate(R.layout.dialog_reminder, null);
         TextInputLayout titleLayout = view.findViewById(R.id.reminderTitleLayout);
         TextInputEditText title = view.findViewById(R.id.reminderTitleInput);
         TextInputEditText date = view.findViewById(R.id.reminderDate);
+        TextInputLayout timeLayout = view.findViewById(R.id.reminderTimeLayout);
         TextInputEditText time = view.findViewById(R.id.reminderTime);
         MaterialAutoCompleteTextView repeat = view.findViewById(R.id.reminderRepeat);
         MaterialAutoCompleteTextView who = view.findViewById(R.id.reminderMember);
         MaterialSwitch notify = view.findViewById(R.id.reminderNotify);
         TextView summary = view.findViewById(R.id.reminderAlertSummary);
+        android.widget.CheckBox early = view.findViewById(R.id.reminderEarly);
         Button moreOptions = view.findViewById(R.id.reminderMoreOptions);
         View advanced = view.findViewById(R.id.reminderAdvanced);
-        ChipGroup alertChips = view.findViewById(R.id.reminderAlertDays);
-        TextInputEditText alertTimeField = view.findViewById(R.id.reminderAlertTime);
         MaterialAutoCompleteTextView area = view.findViewById(R.id.reminderArea);
         TextInputEditText note = view.findViewById(R.id.reminderNote);
 
@@ -127,23 +154,30 @@ final class ReminderEditor {
         Members.attachPicker(who, members, r.memberId);
         note.setText(r.notes);
 
-        // Date and optional time
+        // Date and "When to remind me": together, exactly when the notification comes.
         final String[] day = {r.dueDate};
-        final String[] dueTime = {r.dueTime};
+        final String[] when = {r.dueTime != null ? r.dueTime
+                : r.alertTime != null ? r.alertTime
+                : isNew ? defaultTime(r.dueDate) : ReminderSettings.effectiveAlertTime(context, r)};
+        final String originalDay = r.dueDate, originalTime = when[0];
+        final Runnable[] refresh = new Runnable[1];
         date.setText(RoutineEditor.formatDay(context, day[0]));
         date.setOnClickListener(v -> {
             Recurrence.Day d = Recurrence.Day.parse(day[0]);
             new DatePickerDialog(context, (picker, y, m, dd) -> {
                 day[0] = new Recurrence.Day(y, m + 1, dd).toString();
                 date.setText(RoutineEditor.formatDay(context, day[0]));
+                refresh[0].run();
             }, d.year, d.month - 1, d.day).show();
         });
-        time.setText(dueTime[0] == null ? "" : RoutineEditor.formatTime(context, dueTime[0]));
+        time.setText(when[0] == null ? "" : RoutineEditor.formatTime(context, when[0]));
         time.setOnClickListener(v -> {
-            int[] t = dueTime[0] == null ? new int[]{9, 0} : Recurrence.parseTime(dueTime[0]);
+            int[] t = when[0] == null ? Recurrence.parseTime(defaultTime(day[0])) : Recurrence.parseTime(when[0]);
             new TimePickerDialog(context, (picker, h, m) -> {
-                dueTime[0] = String.format(Locale.US, "%02d:%02d", h, m);
-                time.setText(RoutineEditor.formatTime(context, dueTime[0]));
+                when[0] = String.format(Locale.US, "%02d:%02d", h, m);
+                time.setText(RoutineEditor.formatTime(context, when[0]));
+                timeLayout.setError(null);
+                refresh[0].run();
             }, t[0], t[1], DateFormat.is24HourFormat(context)).show();
         });
         time.addTextChangedListener(new TextWatcher() {
@@ -158,18 +192,18 @@ final class ReminderEditor {
             @Override
             public void afterTextChanged(Editable s) {
                 if (s.length() == 0) {
-                    dueTime[0] = null; // cleared with ✕
+                    when[0] = null; // cleared with ✕: "All day" (only without a notification)
+                    refresh[0].run();
                 }
             }
         });
 
-        // Repeat
+        // Repeat (an unusual repeat from an older version is kept unless changed)
         String[] repeatLabels = new String[REPEATS.length];
         for (int i = 0; i < REPEATS.length; i++) {
             repeatLabels[i] = context.getString(REPEAT_LABELS[i]);
         }
         repeat.setSimpleItems(repeatLabels);
-        // A repeat the list doesn't offer (from an older version) is kept unless the person changes it.
         boolean customRepeat = repeatIndex(r) < 0;
         final boolean[] repeatChanged = {false};
         final int[] repeatIndex = {Math.max(0, repeatIndex(r))};
@@ -179,49 +213,40 @@ final class ReminderEditor {
             repeatChanged[0] = true;
         });
 
-        // Alerts: on/off, which days, what time
-        List<Integer> chosen = new ArrayList<>(Recurrence.parseAlertDays(r.alertDays));
-        final String[] alertTime = {r.alertTime};
-        notify.setChecked(!chosen.isEmpty());
-        for (int i = 0; i < ALERT_DAYS.length; i++) {
-            Chip chip = new Chip(context, null, com.google.android.material.R.attr.chipStyle);
-            chip.setCheckable(true);
-            chip.setText(ALERT_LABELS[i]);
-            chip.setChecked(chosen.contains(ALERT_DAYS[i]));
-            chip.setTag(ALERT_DAYS[i]);
-            alertChips.addView(chip);
+        // Send me a reminder, and (for renewals) early reminders at the same time of day
+        notify.setChecked(!r.alertDays.isEmpty());
+        boolean offersEarly = !offeredEarly.isEmpty();
+        early.setVisibility(offersEarly ? View.VISIBLE : View.GONE);
+        if (offersEarly) {
+            early.setText(context.getString(R.string.reminder_early, earlyText(context, offeredEarly)));
+            boolean on = false;
+            for (int d : Recurrence.parseAlertDays(r.alertDays)) {
+                on |= d > 0;
+            }
+            early.setChecked(on);
         }
-        Runnable refresh = () -> {
-            List<Integer> days = checkedDays(alertChips);
-            summary.setText(notify.isChecked() ? alertSummary(context, Recurrence.formatAlertDays(days), alertTime[0])
-                    : context.getString(R.string.reminder_no_alerts));
-            alertChips.setEnabled(notify.isChecked());
-            for (int i = 0; i < alertChips.getChildCount(); i++) {
-                alertChips.getChildAt(i).setEnabled(notify.isChecked());
+        refresh[0] = () -> {
+            boolean n = notify.isChecked();
+            early.setEnabled(n);
+            if (!n) {
+                summary.setText(R.string.reminder_no_alerts);
+            } else if (when[0] == null) {
+                summary.setText(R.string.reminder_choose_time);
+            } else {
+                summary.setText(context.getString(R.string.reminder_alert_at,
+                        RoutineEditor.formatDay(context, day[0]), RoutineEditor.formatTime(context, when[0])));
             }
         };
-        for (int i = 0; i < alertChips.getChildCount(); i++) {
-            ((Chip) alertChips.getChildAt(i)).setOnCheckedChangeListener((b, c) -> refresh.run());
-        }
         notify.setOnCheckedChangeListener((b, on) -> {
-            if (on && checkedDays(alertChips).isEmpty()) {
-                ((Chip) alertChips.getChildAt(1)).setChecked(true); // the day before
+            if (on && when[0] == null) {
+                when[0] = defaultTime(day[0]);
+                time.setText(RoutineEditor.formatTime(context, when[0]));
             }
-            refresh.run();
+            refresh[0].run();
         });
-        alertTimeField.setText(RoutineEditor.formatTime(context,
-                alertTime[0] != null ? alertTime[0] : ReminderSettings.alertTime(context)));
-        alertTimeField.setOnClickListener(v -> {
-            int[] t = Recurrence.parseTime(alertTime[0] != null ? alertTime[0] : ReminderSettings.alertTime(context));
-            new TimePickerDialog(context, (picker, h, m) -> {
-                alertTime[0] = String.format(Locale.US, "%02d:%02d", h, m);
-                alertTimeField.setText(RoutineEditor.formatTime(context, alertTime[0]));
-                refresh.run();
-            }, t[0], t[1], DateFormat.is24HourFormat(context)).show();
-        });
-        refresh.run();
+        refresh[0].run();
 
-        // Area
+        // Kind (area)
         String[] areaLabels = new String[ReminderTemplates.AREAS.size()];
         for (int i = 0; i < areaLabels.length; i++) {
             areaLabels[i] = context.getString(ReminderTemplates.AREAS.get(i).name);
@@ -249,6 +274,19 @@ final class ReminderEditor {
                 titleLayout.setError(context.getString(R.string.error_required));
                 return;
             }
+            boolean n = notify.isChecked();
+            if (n && when[0] == null) {
+                timeLayout.setError(context.getString(R.string.reminder_choose_time));
+                return;
+            }
+            // A notification time that has already passed would never ring: say so instead of
+            // saving silently (unchanged older reminders can still be saved as they are).
+            boolean changed = isNew || !day[0].equals(originalDay) || !java.util.Objects.equals(when[0], originalTime);
+            if (n && changed && Recurrence.alertMoment(Recurrence.Day.parse(day[0]), 0, when[0],
+                    java.util.TimeZone.getDefault()) <= System.currentTimeMillis()) {
+                timeLayout.setError(context.getString(R.string.reminder_time_passed));
+                return;
+            }
             if (text.length() > Reminder.MAX_TITLE_LENGTH) {
                 text = text.substring(0, Reminder.MAX_TITLE_LENGTH);
             }
@@ -260,14 +298,23 @@ final class ReminderEditor {
                 Recurrence.Day chosenDay = Recurrence.Day.parse(day[0]);
                 r.anchorDay = chosenDay == null ? 0 : chosenDay.day;
             }
-            r.dueTime = dueTime[0];
+            r.dueTime = when[0];
             if (!customRepeat || repeatChanged[0]) {
                 r.repeatUnit = REPEATS[repeatIndex[0]][0];
                 r.repeatInterval = Integer.parseInt(REPEATS[repeatIndex[0]][1]);
             }
             r.memberId = Members.selected(who);
-            r.alertDays = notify.isChecked() ? Recurrence.formatAlertDays(checkedDays(alertChips)) : "";
-            r.alertTime = alertTime[0];
+            // The notification comes at exactly the chosen date and time (plus any early reminders,
+            // at the same time of day).
+            List<Integer> days = new ArrayList<>();
+            if (n) {
+                days.add(0);
+                if (offersEarly && early.isChecked()) {
+                    days.addAll(Recurrence.parseAlertDays(offeredEarly));
+                }
+            }
+            r.alertDays = Recurrence.formatAlertDays(days);
+            r.alertTime = n ? when[0] : null;
             r.category = ReminderTemplates.AREAS.get(areaIndex[0]).key;
             Runnable save = () -> {
                 Context app = context.getApplicationContext();
@@ -290,16 +337,5 @@ final class ReminderEditor {
         }));
         Dialogs.showWithKeyboard(dialog);
         return dialog;
-    }
-
-    private static List<Integer> checkedDays(ChipGroup group) {
-        List<Integer> days = new ArrayList<>();
-        for (int i = 0; i < group.getChildCount(); i++) {
-            Chip chip = (Chip) group.getChildAt(i);
-            if (chip.isChecked()) {
-                days.add((Integer) chip.getTag());
-            }
-        }
-        return days;
     }
 }

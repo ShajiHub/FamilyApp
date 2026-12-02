@@ -287,6 +287,25 @@ public interface FamilyDao {
     @Query("SELECT * FROM reminders WHERE status = 'ACTIVE' AND dueDate <= :today ORDER BY dueDate, dueTime, title")
     LiveData<List<Reminder>> dueReminders(String today);
 
+    // ---------- Testing only (Settings → For testing, debug builds) ----------
+    @Query("SELECT id FROM reminders WHERE type NOT IN ('CHORE', 'HABIT')")
+    List<Long> familyReminderIdsNow();
+
+    /** History of everything except existing chores and habits (family reminders, and orphans). */
+    @Query("DELETE FROM reminder_history WHERE reminderId NOT IN (SELECT id FROM reminders WHERE type IN ('CHORE', 'HABIT'))")
+    int deleteHistoryExceptRoutines();
+
+    @Query("DELETE FROM reminders WHERE type NOT IN ('CHORE', 'HABIT')")
+    int deleteFamilyReminders();
+
+    /** Deletes Reminders &amp; Renewals reminders and their history, in one step. Returns {reminders, history}. */
+    @Transaction
+    default int[] deleteFamilyRemindersAndHistory() {
+        int history = deleteHistoryExceptRoutines();
+        int reminders = deleteFamilyReminders();
+        return new int[]{reminders, history};
+    }
+
     // ---------- Chores and habits (reminders of type CHORE / HABIT) ----------
     @Query("SELECT * FROM reminders WHERE type = :type AND status != 'ARCHIVED' ORDER BY status, dueDate, title")
     LiveData<List<Reminder>> remindersOfType(String type);

@@ -225,7 +225,7 @@ public final class Reminders {
         if (r == null) {
             return;
         }
-        postpone(context, id, tomorrowAt(r.alertTime != null ? r.alertTime : ReminderSettings.alertTime(context),
+        postpone(context, id, tomorrowAt(ReminderSettings.effectiveAlertTime(context, r),
                 ReminderScheduler.clock.now()));
     }
 
@@ -235,6 +235,112 @@ public final class Reminders {
         c.setTimeInMillis(now);
         Recurrence.Day today = new Recurrence.Day(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
         return Recurrence.alertMoment(today.plusDays(1), 0, hhmm, TimeZone.getDefault());
+    }
+
+    /**
+     * Testing only (Settings → For testing, debug builds, after the tester confirms): deletes every
+     * Reminders &amp; Renewals reminder and its history, cancels their notifications and sets the
+     * alarm again. Chores and habits (and their history) and all other data are kept.
+     * Returns {reminders deleted, history entries deleted}.
+     */
+    @WorkerThread
+    public static int[] deleteFamilyRemindersForTesting(@NonNull Context context) {
+        FamilyDao dao = dao(context);
+        java.util.List<Long> ids = dao.familyReminderIdsNow();
+        int[] counts = dao.deleteFamilyRemindersAndHistory();
+        for (long id : ids) {
+            Notifications.cancelReminder(context, id);
+            resetSnoozes(context, id);
+        }
+        ReminderAlarms.reschedule(context);
+        return counts;
+    }
+
+    // ---------- Snooze ----------
+
+    /** Snooze length and how many times one occurrence can be snoozed. */
+    public static final int SNOOZE_MINUTES = 10;
+    public static final int MAX_SNOOZES = 3;
+    private static final String SNOOZE_PREFS = "reminder_snoozes";
+
+    private static String snoozeKey(Reminder r) {
+        return r.id + "|" + r.dueDate; // a new date (next repeat, or rescheduled) starts again at 0
+    }
+
+    /** How many more times this occurrence can be snoozed (0 to 3). */
+    public static int snoozesLeft(@NonNull Context context, @NonNull Reminder r) {
+        int used = context.getApplicationContext().getSharedPreferences(SNOOZE_PREFS, Context.MODE_PRIVATE)
+                .getInt(snoozeKey(r), 0);
+        return Math.max(0, MAX_SNOOZES - used);
+    }
+
+    /**
+     * "Snooze 10 minutes": the reminder comes back 10 minutes from now. The date, repeat, history
+     * and completion are untouched. At most 3 times per occurrence; returns false when none are left.
+     */
+    @WorkerThread
+    public static boolean snooze(@NonNull Context context, long id) {
+        Reminder r = dao(context).reminderNow(id);
+        if (r == null || !Reminder.STATUS_ACTIVE.equals(r.status) || snoozesLeft(context, r) <= 0) {
+            return false;
+        }
+        android.content.SharedPreferences p = context.getApplicationContext()
+                .getSharedPreferences(SNOOZE_PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor e = p.edit();
+        for (String key : p.getAll().keySet()) {
+            if (key.startsWith(r.id + "|") && !key.equals(snoozeKey(r))) {
+                e.remove(key); // an older occurrence's count
+            }
+        }
+        e.putInt(snoozeKey(r), MAX_SNOOZES - snoozesLeft(context, r) + 1).apply();
+        postpone(context, id, ReminderScheduler.clock.now() + SNOOZE_MINUTES * 60_000L);
+        return true;
+    }
+
+    /** Forgets a reminder's snooze count (after an explicit reschedule). */
+    static void resetSnoozes(@NonNull Context context, long id) {
+        android.content.SharedPreferences p = context.getApplicationContext()
+                .getSharedPreferences(SNOOZE_PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor e = p.edit();
+        for (String key : p.getAll().keySet()) {
+            if (key.startsWith(id + "|")) {
+                e.remove(key);
+            }
+        }
+        e.apply();
+    }
+
+    /**
+     * "Reschedule": a new date and (optionally) a new time, which becomes the notification time.
+     * Makes a completed reminder active again and starts its snooze count again.
+     */
+    @WorkerThread
+    public static void rescheduleTo(@NonNull Context context, long id, @NonNull String newDueDate, @Nullable String newTime) {
+        if (newTime != null && !newTime.matches("([01]\\d|2[0-3]):[0-5]\\d")) {
+            throw new InvalidReminderException("dueTime");
+        }
+        Reminder r = dao(context).reminderNow(id);
+        if (r == null) {
+            throw new InvalidReminderException("id");
+        }
+        if (newTime != null) {
+            r.dueTime = newTime;
+            if (!r.alertDays.isEmpty()) {
+                r.alertTime = newTime;
+            }
+            dao(context).update(r);
+        }
+        resetSnoozes(context, id);
+        if (!Recurrence.NONE.equals(r.repeatUnit) && Reminder.STATUS_ACTIVE.equals(r.status)) {
+            // A repeating reminder: just this date moves; its repeat pattern (e.g. "on the 15th") stays.
+            Recurrence.Day day = Recurrence.Day.parse(newDueDate);
+            if (day == null) {
+                throw new InvalidReminderException("dueDate");
+            }
+            postponeOccurrence(context, id, day.toString());
+        } else {
+            reschedule(context, id, newDueDate);
+        }
     }
 
     /** Moves the reminder to a new due date (and makes it active again if it was completed). */
@@ -248,6 +354,7 @@ public final class Reminders {
         r.dueDate = day.toString();
         r.anchorDay = day.day;
         r.snoozedUntil = null;
+        resetSnoozes(context, id);
         if (!Reminder.STATUS_ARCHIVED.equals(r.status)) {
             r.status = Reminder.STATUS_ACTIVE;
             r.completedAt = null;

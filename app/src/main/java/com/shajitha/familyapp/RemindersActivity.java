@@ -136,8 +136,14 @@ public class RemindersActivity extends BaseActivity {
         }
         MaterialAlertDialogBuilder b = new MaterialAlertDialogBuilder(this)
                 .setTitle(area.name)
-                .setItems(names, (d, which) -> edit(which == 0 ? blank(area.key)
-                        : templates.get(which - 1).newReminder(DataSetup.today())))
+                .setItems(names, (d, which) -> {
+                    if (which == 0) {
+                        edit(blank(area.key));
+                    } else {
+                        ReminderTemplates.Template t = templates.get(which - 1);
+                        ReminderEditor.show(this, t.newReminder(DataSetup.today()), members, t.earlyDays());
+                    }
+                })
                 .setNegativeButton(R.string.cancel, null);
         b.show();
     }
@@ -145,7 +151,7 @@ public class RemindersActivity extends BaseActivity {
     private static Reminder blank(String area) {
         Reminder r = Reminders.create("", Reminder.TYPE_OTHER, DataSetup.today(), null);
         r.category = area;
-        r.alertDays = "1";
+        r.alertDays = "0"; // notify at the chosen date and time
         return r;
     }
 
@@ -201,17 +207,37 @@ public class RemindersActivity extends BaseActivity {
                 day -> AppDatabase.write(() -> Reminders.renew(app, id, day)));
     }
 
-    /** Moves just this date (the repeat pattern stays). */
+    /**
+     * "Reschedule": a new date, then a new "When to remind me" time. A repeating reminder moves
+     * just this date (the repeat pattern stays); the snooze count starts again.
+     */
     void moveDate(Reminder r) {
         Context app = getApplicationContext();
         long id = r.id;
-        pickDate(r, R.string.reminders_move, day -> AppDatabase.write(() -> {
-            if (Recurrence.NONE.equals(r.repeatUnit) || !Reminder.STATUS_ACTIVE.equals(r.status)) {
-                Reminders.reschedule(app, id, day);
-            } else {
-                Reminders.postponeOccurrence(app, id, day);
-            }
-        }));
+        pickDate(r, R.string.reminders_reschedule, day -> {
+            String start = r.dueTime != null ? r.dueTime : ReminderEditor.defaultTime(day);
+            int[] t = Recurrence.parseTime(start);
+            android.app.TimePickerDialog picker = new android.app.TimePickerDialog(this, (p, h, m) -> {
+                String time = String.format(java.util.Locale.US, "%02d:%02d", h, m);
+                if (Recurrence.alertMoment(Recurrence.Day.parse(day), 0, time, java.util.TimeZone.getDefault())
+                        <= System.currentTimeMillis()) {
+                    // A time that has passed would never ring: ask for a later one instead.
+                    android.widget.Toast.makeText(this, R.string.reminder_time_passed, android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                AppDatabase.write(() -> Reminders.rescheduleTo(app, id, day, time));
+            }, t[0], t[1], android.text.format.DateFormat.is24HourFormat(this));
+            picker.setTitle(R.string.reminder_when);
+            picker.show();
+        });
+    }
+
+    /** "Snooze 10 min" (at most 3 times for this date). */
+    void snooze(Reminder r) {
+        Context app = getApplicationContext();
+        long id = r.id;
+        AppDatabase.write(() -> Reminders.snooze(app, id));
+        android.widget.Toast.makeText(this, R.string.reminders_snoozed, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     void delete(Reminder r) {
@@ -279,7 +305,7 @@ public class RemindersActivity extends BaseActivity {
         boolean active = Reminder.STATUS_ACTIVE.equals(r.status);
         if (active) {
             m.add(0, 1, 0, R.string.reminders_later);
-            m.add(0, 2, 1, R.string.reminders_move);
+            m.add(0, 2, 1, R.string.reminders_reschedule);
             if (Reminder.TYPE_LIBRARY.equals(r.type)) {
                 m.add(0, 3, 2, R.string.reminders_renewed);
             }
@@ -524,6 +550,17 @@ public class RemindersActivity extends BaseActivity {
             action.setText(primaryLabel(r));
             action.setContentDescription(getString(primaryLabel(r)) + ": " + r.title);
             action.setOnClickListener(x -> primary(r));
+            // "Due now": Snooze 10 min (while snoozes are left) and Reschedule, next to Done.
+            boolean active = Reminder.STATUS_ACTIVE.equals(r.status);
+            View dueActions = v.findViewById(R.id.reminderDueActions);
+            dueActions.setVisibility(dueMode && active ? View.VISIBLE : View.GONE);
+            Button snooze = v.findViewById(R.id.reminderSnooze);
+            snooze.setVisibility(dueMode && active && Reminders.snoozesLeft(RemindersActivity.this, r) > 0 ? View.VISIBLE : View.GONE);
+            snooze.setContentDescription(getString(R.string.reminders_snooze) + ": " + r.title);
+            snooze.setOnClickListener(x -> snooze(r));
+            Button reschedule = v.findViewById(R.id.reminderReschedule);
+            reschedule.setContentDescription(getString(R.string.reminders_reschedule) + ": " + r.title);
+            reschedule.setOnClickListener(x -> moveDate(r));
             View more = v.findViewById(R.id.reminderMore);
             more.setContentDescription(getString(R.string.list_item_more, r.title));
             more.setOnClickListener(x -> showMenu(more, r));

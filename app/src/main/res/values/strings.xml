@@ -320,7 +320,6 @@
     <string name="settings_reminders">Reminders</string>
     <string name="settings_alerts">Reminder alerts</string>
     <string name="settings_alerts_summary">Notifications before appointments, renewals and other reminders</string>
-    <string name="settings_alert_time">Alert time</string>
     <string name="settings_lock_details">Show details on the lock screen</string>
     <string name="settings_lock_details_summary">Off: the lock screen only says \"A little reminder from FamilyApp\" until the phone is unlocked</string>
     <string name="settings_timer_alerts">Alert when the timer finishes</string>
@@ -346,7 +345,6 @@
     <string name="notify_private_text">A little reminder from FamilyApp</string>
     <string name="notify_for_member">%1$s · for %2$s</string>
     <string name="notify_action_done">Done</string>
-    <string name="notify_action_tomorrow">Tomorrow</string>
     <string name="notify_due_today">Today</string>
     <string name="notify_due_tomorrow">Tomorrow</string>
     <string name="notify_overdue">Whenever you\'re ready</string>

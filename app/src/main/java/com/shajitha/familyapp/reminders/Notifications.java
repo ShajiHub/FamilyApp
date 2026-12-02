@@ -116,6 +116,9 @@ public final class Notifications {
     static NotificationCompat.Builder buildReminder(@NonNull Context context, @NonNull Reminder r,
                                                     @androidx.annotation.Nullable FamilyMember member, long now) {
         String when = dueText(context, r.dueDate, now);
+        if (r.dueTime != null) {
+            when = context.getString(R.string.notify_when_time, when, formatTime(context, r.dueTime));
+        }
         String text = member == null ? when : context.getString(R.string.notify_for_member, when, member.name);
         boolean details = ReminderSettings.lockScreenDetails(context);
 
@@ -139,9 +142,13 @@ public final class Notifications {
                 .setAutoCancel(true)
                 .setVisibility(details ? NotificationCompat.VISIBILITY_PUBLIC : NotificationCompat.VISIBILITY_PRIVATE)
                 .addAction(0, context.getString(R.string.notify_action_done),
-                        ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_DONE, r.id))
-                .addAction(0, context.getString(R.string.notify_action_tomorrow),
-                        ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_TOMORROW, r.id));
+                        ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_DONE, r.id));
+        // Snooze 10 minutes, at most 3 times for this date; after that, Done and Reschedule remain.
+        if (Reminders.snoozesLeft(context, r) > 0) {
+            b.addAction(0, context.getString(R.string.notify_action_snooze),
+                    ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_SNOOZE, r.id));
+        }
+        b.addAction(0, context.getString(R.string.notify_action_reschedule), openApp); // pick a new date and time in the app
         if (!details) {
             b.setPublicVersion(publicVersion.build());
         }
@@ -297,6 +304,15 @@ public final class Notifications {
         } catch (SecurityException e) {
             return false;
         }
+    }
+
+    /** "3:05 PM" or "15:05", following the phone's setting. */
+    static String formatTime(Context context, String hhmm) {
+        int[] t = Recurrence.parseTime(hhmm);
+        Calendar c = Calendar.getInstance();
+        c.set(Calendar.HOUR_OF_DAY, t[0]);
+        c.set(Calendar.MINUTE, t[1]);
+        return android.text.format.DateFormat.getTimeFormat(context).format(c.getTime());
     }
 
     /** "Today", "Tomorrow", "Coming up in 7 days", or (gently) "Whenever you're ready" once the date has passed. */

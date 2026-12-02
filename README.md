@@ -25,7 +25,7 @@ It is written in Java with XML layouts, works fully offline, needs no account, a
 | **Chores** | `ChoresActivity` | Household jobs for each family member, repeating daily/weekly/monthly, optional reminder, "do it tomorrow", and encouraging stars for the week. |
 | **Healthy Habits** | `HabitsActivity` | Daily habits (water, outdoor play, reading, bedtime…) ticked off each day, with a 7-day progress row. |
 | **Monthly Schedule** | `viewCalendar` | Family calendar: events with time, notes and who they're for; "Also add to phone calendar" on each event; the day's reminders below its events. |
-| **Reminders & Renewals** | `RemindersActivity`, `ReminderEditor` | One simple screen for every family reminder, with optional ready-made ideas in 13 areas: documents and cards (passport, health card, driver's licence...), library, health appointments, home and safety, school, bills, vehicle, family time, pets, garden, hobbies, digital life, food and supplies. Done / Returned / Renewed, remind me tomorrow, choose another date, history, archive, restore, delete (asks first). Gentle wording; alerts can be turned off per area. Library, Family Time and Hobby Reminders open it filtered to their area. |
+| **Reminders & Renewals** | `RemindersActivity`, `ReminderEditor` | One simple screen and one short form for every family reminder: a title, a date and "When to remind me" (the exact notification time), repeat, who it's for, and Snooze 10 min (up to 3 times), Done or Reschedule from the notification. Optional ready-made ideas in 13 areas: documents and cards (passport, health card, driver's licence...), library, health appointments, home and safety, school, bills, vehicle, family time, pets, garden, hobbies, digital life, food and supplies. Done / Returned / Renewed, remind me tomorrow, choose another date, history, archive, restore, delete (asks first). Gentle wording; alerts can be turned off per area. Library, Family Time and Hobby Reminders open it filtered to their area. |
 | **Meal Planner** | `MealPlanner` | Spin the wheel or pick today's lunch from the family's own menu (2–16 foods). |
 | **Timer** | `FamAppTimer` | Get Ready, Screen Time and Clean Up timers with editable lengths and an optional gentle chime. |
 | **To-do List** | `ToDoList` | Tasks with who they're for; ticked tasks stay until cleared. |
@@ -34,7 +34,7 @@ It is written in Java with XML layouts, works fully offline, needs no account, a
 | **Kids Activities** | `ActivitiesFun` | Random indoor and outdoor activity ideas. |
 | **Reading Log** | `Reading` | Books, pages read and progress. |
 | **Family Members** | `FamilyMembersActivity` | Names or nicknames, an avatar and a role; archive or delete without losing anyone's items. |
-| **Settings** | `SettingsActivity` | Reminder alerts, alert time, lock-screen privacy, alerts per reminder area, timer alerts and gentle sounds. |
+| **Settings** | `SettingsActivity` | Reminder alerts and the next scheduled reminder (on time or approximate), lock-screen privacy, alerts per reminder area, timer alerts and gentle sounds. |
 | **Contact Us / About** | `ContactUs`, `AboutActivity` | Message form via the phone's email app; branding, version, privacy and credits. |
 
 ### Design
@@ -166,6 +166,7 @@ In Android Studio, right-click `app/src/test` and choose **Run 'Tests in test'**
 | `RemindersTest` | Reminder templates, the add form, the ID-number warning, Done / Returned / Renewed and history, remind later, archive, restore, delete, gentle wording, quiet areas, Home and Schedule |
 | `ChoresHabitsTest` | Chores (repeat, history, stars, filter), habits (check-ins, 7-day progress) and the Home summary |
 | `WhiteboardTest` | Drawing format, undo/redo, damaged files, saving and reopening, rotation, rename, duplicate, delete, Gallery export |
+| `ReminderFormTest`, `ReminderSnoozeTest` | The simple form notifies at exactly the chosen date and time (the Pixel 8 regression), early reminders for renewals, passed times refused, Snooze 10 min up to 3 times, Done/Reschedule independently, older reminders unchanged, deleting test reminders keeps everything else |
 | `ReminderAlarmsTest` | The one reminder alarm: several reminders at the same minute (one grouped notification), different times on one day, independent Done/Tomorrow, restarts, late delivery, time zones, daylight saving, no duplicates |
 | `SystemBarsTest` | Edge-to-edge: title bar, content and Home clear of the status bar, navigation bar and cutouts |
 | `ReminderSchedulingTest`, `RecurrenceTest`, `DatabaseMigrationTest`, `FamilyMembersTest`, `SettingsTest`, `SecurityTest` | Reminders and notifications, repeat dates, database upgrades and backups, family members, settings, security and privacy |

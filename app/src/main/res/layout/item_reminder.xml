@@ -54,6 +54,29 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_xs"
                 app:icon="@drawable/ic_check" />
+
+            <!-- "Due now" only: snooze (up to 3 times) and reschedule -->
+            <LinearLayout
+                android:id="@+id/reminderDueActions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/reminderSnooze"
+                    style="@style/Widget.FamilyApp.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reminders_snooze" />
+
+                <Button
+                    android:id="@+id/reminderReschedule"
+                    style="@style/Widget.FamilyApp.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reminders_reschedule" />
+            </LinearLayout>
         </LinearLayout>
 
         <Button
