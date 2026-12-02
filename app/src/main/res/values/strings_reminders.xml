@@ -294,4 +294,7 @@
     <string name="settings_delete_test_title">Delete all test reminders?</string>
     <string name="settings_delete_test_message">Every reminder in Reminders &amp; Renewals and its history will be deleted and its alerts cancelled. Chores, habits and all your other information stay. This can\'t be undone.</string>
     <string name="settings_delete_test_done">Deleted %1$d reminders and %2$d history entries.</string>
+    <string name="reschedule_title">Reschedule</string>
+    <string name="reschedule_hint">Only this reminder changes. Its repeat and history stay as they are.</string>
+    <string name="reschedule_done">Rescheduled: %1$s</string>
 </resources>

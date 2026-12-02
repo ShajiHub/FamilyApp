@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import android.widget.PopupMenu;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -44,6 +45,9 @@ public class RemindersActivity extends BaseActivity {
     public static final String EXTRA_AREA = "area";
     /** Open as the "Due now" list (from a reminder notification): everything due, by date and time. */
     public static final String EXTRA_DUE = "due";
+    /** Open "Due now" with this reminder's Reschedule editor (a notification's Reschedule button). */
+    public static final String EXTRA_RESCHEDULE_ID = "reschedule_id";
+    private static final String STATE_RESCHEDULE_SHOWN = "reschedule_shown";
     static final String ALL = "ALL";
     /** How far ahead "Coming up" looks. */
     static final int COMING_UP_DAYS = 30;
@@ -55,6 +59,7 @@ public class RemindersActivity extends BaseActivity {
     private boolean showAll;
     /** "Due now" mode: every reminder due today or earlier, including chores and habits. */
     private boolean dueMode;
+    private boolean rescheduleShown;
     private final RemindersAdapter adapter = new RemindersAdapter();
 
     public static Intent intent(Context context, @Nullable String area) {
@@ -87,6 +92,22 @@ public class RemindersActivity extends BaseActivity {
         if (dueMode) {
             setTitle(R.string.due_title);
         }
+        // From a notification's Reschedule button: open that reminder's editor straight away (once;
+        // not again after a rotation).
+        long rescheduleId = getIntent().getLongExtra(EXTRA_RESCHEDULE_ID, -1);
+        if (rescheduleId > 0 && (savedInstanceState == null || !savedInstanceState.getBoolean(STATE_RESCHEDULE_SHOWN))) {
+            rescheduleShown = true;
+            AppDatabase.write(() -> {
+                Reminder target = dao.reminderNow(rescheduleId);
+                runOnUiThread(() -> {
+                    if (target != null && !isFinishing()) {
+                        showReschedule(target);
+                    }
+                });
+            });
+        } else if (savedInstanceState != null) {
+            rescheduleShown = savedInstanceState.getBoolean(STATE_RESCHEDULE_SHOWN);
+        }
         (dueMode ? dao.dueReminders(DataSetup.today()) : dao.familyReminders()).observe(this, all -> {
             reminders = all;
             adapter.rebuild();
@@ -102,6 +123,7 @@ public class RemindersActivity extends BaseActivity {
         super.onSaveInstanceState(outState);
         outState.putString("filter", filter);
         outState.putBoolean("showAll", showAll);
+        outState.putBoolean(STATE_RESCHEDULE_SHOWN, rescheduleShown);
     }
 
     // ---------- Adding ----------
@@ -208,28 +230,66 @@ public class RemindersActivity extends BaseActivity {
     }
 
     /**
-     * "Reschedule": a new date, then a new "When to remind me" time. A repeating reminder moves
-     * just this date (the repeat pattern stays); the snooze count starts again.
+     * "Reschedule" (from Due now, the ⋮ menu or a notification): opens this one reminder's date and
+     * "When to remind me", filled in. Save changes only this reminder (a repeating one moves just
+     * this date and keeps its pattern; its history stays) and starts its snooze count again; the
+     * screen stays where it was. Cancel changes nothing.
      */
-    void moveDate(Reminder r) {
+    AlertDialog showReschedule(Reminder r) {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_reschedule, null);
+        ((TextView) view.findViewById(R.id.rescheduleTitle)).setText(r.title);
+        com.google.android.material.textfield.TextInputEditText date = view.findViewById(R.id.rescheduleDate);
+        com.google.android.material.textfield.TextInputEditText time = view.findViewById(R.id.rescheduleTime);
+        com.google.android.material.textfield.TextInputLayout timeLayout = view.findViewById(R.id.rescheduleTimeLayout);
+        final String[] day = {r.dueDate};
+        final String[] when = {r.dueTime != null ? r.dueTime
+                : r.alertTime != null ? r.alertTime : com.shajitha.familyapp.reminders.ReminderSettings.effectiveAlertTime(this, r)};
+        date.setText(RoutineEditor.formatDay(this, day[0]));
+        time.setText(RoutineEditor.formatTime(this, when[0]));
+        date.setOnClickListener(v -> {
+            Recurrence.Day d = Recurrence.Day.parse(day[0]);
+            if (d == null) {
+                d = Recurrence.Day.parse(DataSetup.today());
+            }
+            new DatePickerDialog(this, (p, y, m, dd) -> {
+                day[0] = new Recurrence.Day(y, m + 1, dd).toString();
+                date.setText(RoutineEditor.formatDay(this, day[0]));
+                timeLayout.setError(null);
+            }, d.year, d.month - 1, d.day).show();
+        });
+        time.setOnClickListener(v -> {
+            int[] t = Recurrence.parseTime(when[0]);
+            new android.app.TimePickerDialog(this, (p, h, m) -> {
+                when[0] = String.format(java.util.Locale.US, "%02d:%02d", h, m);
+                time.setText(RoutineEditor.formatTime(this, when[0]));
+                timeLayout.setError(null);
+            }, t[0], t[1], android.text.format.DateFormat.is24HourFormat(this)).show();
+        });
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.reschedule_title)
+                .setView(view)
+                .setPositiveButton(R.string.save, null)
+                .setNegativeButton(R.string.cancel, null) // nothing changes
+                .create();
         Context app = getApplicationContext();
         long id = r.id;
-        pickDate(r, R.string.reminders_reschedule, day -> {
-            String start = r.dueTime != null ? r.dueTime : ReminderEditor.defaultTime(day);
-            int[] t = Recurrence.parseTime(start);
-            android.app.TimePickerDialog picker = new android.app.TimePickerDialog(this, (p, h, m) -> {
-                String time = String.format(java.util.Locale.US, "%02d:%02d", h, m);
-                if (Recurrence.alertMoment(Recurrence.Day.parse(day), 0, time, java.util.TimeZone.getDefault())
-                        <= System.currentTimeMillis()) {
-                    // A time that has passed would never ring: ask for a later one instead.
-                    android.widget.Toast.makeText(this, R.string.reminder_time_passed, android.widget.Toast.LENGTH_LONG).show();
-                    return;
-                }
-                AppDatabase.write(() -> Reminders.rescheduleTo(app, id, day, time));
-            }, t[0], t[1], android.text.format.DateFormat.is24HourFormat(this));
-            picker.setTitle(R.string.reminder_when);
-            picker.show();
-        });
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            // A notification time that has passed would never ring: ask for a later one.
+            if (!r.alertDays.isEmpty() && Recurrence.alertMoment(Recurrence.Day.parse(day[0]), 0, when[0],
+                    java.util.TimeZone.getDefault()) <= System.currentTimeMillis()) {
+                timeLayout.setError(getString(R.string.reminder_time_passed));
+                return;
+            }
+            String newDay = day[0], newTime = when[0];
+            AppDatabase.write(() -> {
+                Reminders.rescheduleTo(app, id, newDay, newTime);
+                com.shajitha.familyapp.reminders.Notifications.cancelReminder(app, id);
+            });
+            android.widget.Toast.makeText(this, getString(R.string.reschedule_done, r.title), android.widget.Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+        }));
+        dialog.show();
+        return dialog;
     }
 
     /** "Snooze 10 min" (at most 3 times for this date). */
@@ -324,7 +384,7 @@ public class RemindersActivity extends BaseActivity {
                     run(r, "later");
                     break;
                 case 2:
-                    moveDate(r);
+                    showReschedule(r);
                     break;
                 case 3:
                     renewed(r);
@@ -560,7 +620,7 @@ public class RemindersActivity extends BaseActivity {
             snooze.setOnClickListener(x -> snooze(r));
             Button reschedule = v.findViewById(R.id.reminderReschedule);
             reschedule.setContentDescription(getString(R.string.reminders_reschedule) + ": " + r.title);
-            reschedule.setOnClickListener(x -> moveDate(r));
+            reschedule.setOnClickListener(x -> showReschedule(r));
             View more = v.findViewById(R.id.reminderMore);
             more.setContentDescription(getString(R.string.list_item_more, r.title));
             more.setOnClickListener(x -> showMenu(more, r));

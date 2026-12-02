@@ -148,7 +148,7 @@ public final class Notifications {
             b.addAction(0, context.getString(R.string.notify_action_snooze),
                     ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_SNOOZE, r.id));
         }
-        b.addAction(0, context.getString(R.string.notify_action_reschedule), openApp); // pick a new date and time in the app
+        b.addAction(0, context.getString(R.string.notify_action_reschedule), openReschedule(context, r.id)); // this reminder's editor
         if (!details) {
             b.setPublicVersion(publicVersion.build());
         }
@@ -230,6 +230,20 @@ public final class Notifications {
             b.setPublicVersion(publicVersion.build());
         }
         return b;
+    }
+
+    /**
+     * Opens "Due now" with this one reminder's Reschedule editor. Each reminder gets its own link
+     * (request code and action), so several reminders' buttons never open the wrong one.
+     */
+    static PendingIntent openReschedule(Context context, long reminderId) {
+        Intent open = new Intent(context, com.shajitha.familyapp.RemindersActivity.class)
+                .setAction("com.shajitha.familyapp.action.RESCHEDULE." + reminderId)
+                .putExtra(com.shajitha.familyapp.RemindersActivity.EXTRA_DUE, true)
+                .putExtra(com.shajitha.familyapp.RemindersActivity.EXTRA_RESCHEDULE_ID, reminderId)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, 100 + (int) (reminderId % 1_000_000), open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /** Opens FamilyApp's list of everything that's due. */

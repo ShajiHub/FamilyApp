@@ -71,7 +71,12 @@ you press it; it is never part of an update.
 - [ ] Snooze: it comes back 10 minutes later. After the **third** snooze, only Done and Reschedule
       remain. The reminder's date never changes and nothing is marked done.
 - [ ] Tap the notification: **Due now** lists it with Done, Snooze 10 min and Reschedule.
-- [ ] Reschedule: pick a new date and time; it notifies then, with 3 snoozes again.
+- [ ] **Reschedule** (on a reminder in Due now, or the button on its notification) opens **that
+      reminder's** Reschedule box with its title, date and time already filled in. Change the date
+      and time and tap **Save**: you stay on Due now, only that reminder moves (another reminder due
+      at the same time stays as it was), and it notifies at the new time with 3 snoozes again.
+- [ ] **Cancel** in the Reschedule box changes nothing.
+- [ ] A repeating reminder (e.g. monthly): Reschedule moves just this date; History is unchanged.
 - [ ] Two reminders at the same minute: one sound, one group; Snooze or Done on one leaves the other.
 - [ ] A daily reminder: Done moves it to tomorrow at the same time, with 3 snoozes again.
 
