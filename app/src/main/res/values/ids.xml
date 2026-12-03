@@ -15,7 +15,6 @@
     <item name="feat_habits" type="id" />
     <item name="feat_schedule" type="id" />
     <item name="feat_reminders" type="id" />
-    <item name="feat_library" type="id" />
     <item name="feat_checklists" type="id" />
     <item name="feat_templates" type="id" />
     <item name="feat_activities" type="id" />

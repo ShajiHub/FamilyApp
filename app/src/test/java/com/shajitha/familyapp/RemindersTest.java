@@ -568,30 +568,36 @@ public class RemindersTest {
     }
 
     @Test
-    public void hubShortcutsOpenTheirArea() {
+    public void hubShortcutsOpenTheirAreaAndLibraryLivesInReminders() {
         int found = 0;
         for (Features.Feature f : Features.ALL) {
             if (f.area != null) {
                 assertEquals(RemindersActivity.class, f.screen);
                 assertTrue(ReminderTemplates.isArea(f.area));
+                assertFalse("no separate Library card", ReminderTemplates.LIBRARY.equals(f.area));
                 found++;
             }
         }
-        assertEquals("Library, Hobby Reminders and Family Time", 3, found);
+        assertEquals("Hobby Reminders and Family Time", 2, found);
+        // Family Planner: Monthly Schedule and Reminders & Renewals only.
+        java.util.List<Features.Feature> planner = Features.in(Features.Category.FAMILY_PLANNER);
+        assertEquals(2, planner.size());
+        assertEquals(viewCalendar.class, planner.get(0).screen);
+        assertEquals(RemindersActivity.class, planner.get(1).screen);
         try (ActivityScenario<HubActivity> s = ActivityScenario.launch(HubActivity.intent(context, Features.Category.FAMILY_PLANNER))) {
             s.onActivity(hub -> {
                 idle();
                 RecyclerView grid = hub.findViewById(R.id.hubGrid);
-                for (int i = 1; i < grid.getAdapter().getItemCount(); i++) {
-                    View tile = row(grid, i).itemView;
-                    if (tile.getId() == R.id.feat_library) {
-                        tile.performClick();
-                        android.content.Intent next = shadowOf(hub).getNextStartedActivity();
-                        assertEquals(ReminderTemplates.LIBRARY, next.getStringExtra(RemindersActivity.EXTRA_AREA));
-                        return;
-                    }
-                }
-                throw new AssertionError("Library tile not found");
+                assertEquals("intro + 2 cards", 3, grid.getAdapter().getItemCount());
+            });
+        }
+        // Library is still a category in Reminders & Renewals, with its templates.
+        assertEquals(3, ReminderTemplates.area(ReminderTemplates.LIBRARY).templates(context).size());
+        try (ActivityScenario<RemindersActivity> s = ActivityScenario.launch(
+                RemindersActivity.intent(context, ReminderTemplates.LIBRARY))) {
+            s.onActivity(a -> {
+                idle();
+                assertEquals(a.getString(R.string.area_library), a.getTitle().toString());
             });
         }
     }

@@ -111,8 +111,7 @@ public final class Features {
             // Family Planner
             new Feature(Category.FAMILY_PLANNER, R.id.feat_schedule, R.string.title_schedule, R.string.home_schedule_sub, R.drawable.ic_calendar_month, viewCalendar.class),
             new Feature(Category.FAMILY_PLANNER, R.id.feat_reminders, R.string.feat_reminders, R.string.feat_reminders_sub, R.drawable.ic_schedule, RemindersActivity.class),
-            new Feature(Category.FAMILY_PLANNER, R.id.feat_library, R.string.feat_library, R.string.feat_library_sub, R.drawable.ic_auto_stories, RemindersActivity.class,
-                    com.shajitha.familyapp.reminders.ReminderTemplates.LIBRARY),
+            // Library reminders are a category inside Reminders & Renewals (no separate card).
             // Smart Checklists
             new Feature(Category.CHECKLISTS, R.id.feat_checklists, R.string.title_checklist, R.string.home_checklist_sub, R.drawable.ic_fact_check, CheckList.class),
             new Feature(Category.CHECKLISTS, R.id.feat_templates, R.string.feat_templates, R.string.feat_templates_sub, R.drawable.ic_cake, ChecklistTemplatesActivity.class),
