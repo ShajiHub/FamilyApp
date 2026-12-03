@@ -86,4 +86,30 @@
             android:text="@string/timer_reset"
             app:icon="@drawable/ic_replay" />
     </LinearLayout>
+
+    <!-- My Routines: the family's own timers (Reading, Exercise, ...). Tap one to start it. -->
+    <TextView
+        style="@style/FamilyApp.SectionTitle"
+        android:layout_marginTop="@dimen/space_xl"
+        android:text="@string/timer_my_routines" />
+
+    <TextView
+        android:id="@+id/myRoutinesEmpty"
+        style="@style/FamilyApp.Hint"
+        android:text="@string/timer_my_routines_empty" />
+
+    <LinearLayout
+        android:id="@+id/myRoutines"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <Button
+        android:id="@+id/addRoutine"
+        style="@style/Widget.FamilyApp.Button.Tonal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_s"
+        android:text="@string/timer_add_routine"
+        app:icon="@drawable/ic_add" />
 </LinearLayout>

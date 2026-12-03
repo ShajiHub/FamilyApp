@@ -525,4 +525,16 @@
     <string name="idea_nature">Idea: add birds in the trees, a river, or a picnic on the grass.</string>
     <string name="idea_space">Idea: draw a rocket, an astronaut, or your own planet.</string>
     <string name="idea_roads">Idea: draw cars waiting at the lights, a bus, and people on the crossing.</string>
+    <!-- Timer: My Routines -->
+    <string name="timer_my_routines">My Routines</string>
+    <string name="timer_my_routines_empty">Save your own timers, such as Reading, Exercise, Drawing or Study. Tap one to start it.</string>
+    <string name="timer_add_routine">Add a routine</string>
+    <string name="timer_edit_routine">Edit routine</string>
+    <string name="timer_routine_name_hint">Name, for example Reading</string>
+    <string name="timer_routine_minutes_hint">Minutes</string>
+    <string name="timer_routine_minutes">%1$d min</string>
+    <string name="timer_routine_start">Start %1$s, %2$s</string>
+    <string name="timer_move_up">Move up</string>
+    <string name="timer_move_down">Move down</string>
+    <string name="timer_delete_routine">Delete this routine?</string>
 </resources>

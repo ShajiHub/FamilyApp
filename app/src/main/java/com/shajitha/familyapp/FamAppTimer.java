@@ -40,6 +40,13 @@ public class FamAppTimer extends BaseActivity {
 
     // Saved state
     private static final String S_PRESET = "state_preset";
+    /** The chosen routine's name, for My Routines (the routine may be renamed or deleted while it runs). */
+    static final String S_PRESET_NAME = "state_preset_name";
+    /** My Routines, saved with the Timer's other settings (a small JSON list; no database). */
+    static final String KEY_ROUTINES = "my_routines";
+    static final String ROUTINE_PREFIX = "routine:";
+    static final int MAX_ROUTINES = 30;
+    static final int MAX_ROUTINE_NAME = 40;
     private static final String S_TOTAL = "state_total";
     private static final String S_REMAINING = "state_remaining";
     private static final String S_RUNNING = "state_running";
@@ -62,8 +69,10 @@ public class FamAppTimer extends BaseActivity {
     private MaterialButtonToggleGroup presetGroup;
     private CircularProgressIndicator progress;
 
-    /** Which routine is chosen: one of the KEY_ values, or null. */
+    /** Which routine is chosen: one of the KEY_ values, "routine:<id>" for My Routines, or null. */
     private String preset;
+    /** The chosen routine's name (My Routines only). */
+    private String presetName;
     private long totalMillis = 0;
     private long remainingMillis = 0;
     /** When a running timer ends, in wall-clock time (survives the app being closed). */
@@ -113,6 +122,8 @@ public class FamAppTimer extends BaseActivity {
         });
         reset_timer.setOnClickListener(v -> resetTimer());
         findViewById(R.id.editTimes).setOnClickListener(v -> editTimes());
+        findViewById(R.id.addRoutine).setOnClickListener(v -> editRoutine(null));
+        showRoutines();
 
         updatePresetLabels();
         restoreState();
@@ -205,7 +216,7 @@ public class FamAppTimer extends BaseActivity {
             editor.apply();
             updatePresetLabels();
             // A chosen routine that hasn't started yet gets its new length straight away.
-            if (preset != null && !isTimerOn && remainingMillis == totalMillis) {
+            if (preset != null && !preset.startsWith(ROUTINE_PREFIX) && !isTimerOn && remainingMillis == totalMillis) {
                 totalMillis = remainingMillis = minutes(prefs, preset) * 60_000L;
                 updateTimer();
                 saveState();
@@ -220,6 +231,7 @@ public class FamAppTimer extends BaseActivity {
     private void saveState() {
         prefs.edit()
                 .putString(S_PRESET, preset)
+                .putString(S_PRESET_NAME, presetName)
                 .putLong(S_TOTAL, totalMillis)
                 .putLong(S_REMAINING, remainingMillis)
                 .putBoolean(S_RUNNING, isTimerOn)
@@ -230,6 +242,7 @@ public class FamAppTimer extends BaseActivity {
 
     private void restoreState() {
         preset = prefs.getString(S_PRESET, null);
+        presetName = prefs.getString(S_PRESET_NAME, null);
         totalMillis = prefs.getLong(S_TOTAL, 0);
         remainingMillis = prefs.getLong(S_REMAINING, 0);
         endTimeMillis = prefs.getLong(S_END, 0);
@@ -261,6 +274,8 @@ public class FamAppTimer extends BaseActivity {
             timertxt.setText(R.string.timer_watch_media);
         } else if (KEY_CLEAN_UP.equals(preset)) {
             timertxt.setText(R.string.timer_clean_up);
+        } else if (preset != null && preset.startsWith(ROUTINE_PREFIX) && presetName != null) {
+            timertxt.setText(presetName);
         } else {
             timertxt.setText(R.string.timer_choose_routine);
         }
@@ -371,11 +386,209 @@ public class FamAppTimer extends BaseActivity {
         isTimerOn = false;
         timeUp = false;
         preset = key;
+        presetName = null;
         totalMillis = remainingMillis = minutes(prefs, key) * 60_000L;
         showLabel();
         updateTimer();
         updateButtons();
         saveState();
+    }
+
+    // ---------- My Routines ----------
+
+    /** One of the family's own routines: a name and a length. */
+    static final class Routine {
+        final long id;
+        final String name;
+        final int minutes;
+
+        Routine(long id, String name, int minutes) {
+            this.id = id;
+            this.name = name;
+            this.minutes = minutes;
+        }
+    }
+
+    /** The saved routines, in the family's order. A damaged list reads as empty (nothing crashes). */
+    static java.util.List<Routine> loadRoutines(SharedPreferences prefs) {
+        java.util.List<Routine> list = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(prefs.getString(KEY_ROUTINES, "[]"));
+            for (int i = 0; i < a.length() && list.size() < MAX_ROUTINES; i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                String name = o.optString("name", "").trim();
+                int minutes = o.optInt("minutes", 0);
+                if (!name.isEmpty() && minutes >= 1 && minutes <= MAX_MINUTES) {
+                    list.add(new Routine(o.optLong("id", i + 1), name.length() > MAX_ROUTINE_NAME
+                            ? name.substring(0, MAX_ROUTINE_NAME) : name, minutes));
+                }
+            }
+        } catch (org.json.JSONException e) {
+            // Keep what was readable.
+        }
+        return list;
+    }
+
+    static void saveRoutines(SharedPreferences prefs, java.util.List<Routine> list) {
+        org.json.JSONArray a = new org.json.JSONArray();
+        try {
+            for (Routine r : list) {
+                a.put(new org.json.JSONObject().put("id", r.id).put("name", r.name).put("minutes", r.minutes));
+            }
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        prefs.edit().putString(KEY_ROUTINES, a.toString()).apply();
+    }
+
+    /** Shows My Routines; tapping one starts the Timer with it. */
+    void showRoutines() {
+        android.widget.LinearLayout box = findViewById(R.id.myRoutines);
+        box.removeAllViews();
+        java.util.List<Routine> routines = loadRoutines(prefs);
+        findViewById(R.id.myRoutinesEmpty).setVisibility(routines.isEmpty() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.addRoutine).setEnabled(routines.size() < MAX_ROUTINES);
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (int i = 0; i < routines.size(); i++) {
+            Routine r = routines.get(i);
+            int index = i;
+            View row = inflater.inflate(R.layout.item_timer_routine, box, false);
+            ((TextView) row.findViewById(R.id.routineName)).setText(r.name);
+            String length = getString(R.string.timer_routine_minutes, r.minutes);
+            ((TextView) row.findViewById(R.id.routineMinutes)).setText(length);
+            row.setContentDescription(getString(R.string.timer_routine_start, r.name, length));
+            row.setOnClickListener(v -> startRoutine(r));
+            View more = row.findViewById(R.id.routineMore);
+            more.setContentDescription(getString(R.string.list_item_more, r.name));
+            more.setOnClickListener(v -> routineMenu(more, r, index, routines.size()));
+            box.addView(row);
+        }
+    }
+
+    /** Starts the Timer with this routine (sound, pause, resume and reset work as usual). */
+    void startRoutine(Routine r) {
+        handler.removeCallbacks(ticker);
+        TimerAlarm.cancel(this);
+        isTimerOn = false;
+        timeUp = false;
+        preset = ROUTINE_PREFIX + r.id;
+        presetName = r.name;
+        totalMillis = remainingMillis = r.minutes * 60_000L;
+        showLabel();
+        updateTimer();
+        startTimer();
+    }
+
+    private void routineMenu(View anchor, Routine r, int index, int count) {
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, R.string.edit);
+        if (index > 0) {
+            popup.getMenu().add(0, 2, 1, R.string.timer_move_up);
+        }
+        if (index < count - 1) {
+            popup.getMenu().add(0, 3, 2, R.string.timer_move_down);
+        }
+        popup.getMenu().add(0, 4, 3, R.string.delete);
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1:
+                    editRoutine(r);
+                    break;
+                case 2:
+                    moveRoutine(index, -1);
+                    break;
+                case 3:
+                    moveRoutine(index, 1);
+                    break;
+                default:
+                    deleteRoutine(r);
+                    break;
+            }
+            return true;
+        });
+        popup.show();
+    }
+
+    void moveRoutine(int index, int by) {
+        java.util.List<Routine> list = loadRoutines(prefs);
+        int to = index + by;
+        if (index < 0 || index >= list.size() || to < 0 || to >= list.size()) {
+            return;
+        }
+        java.util.Collections.swap(list, index, to);
+        saveRoutines(prefs, list);
+        showRoutines();
+    }
+
+    void deleteRoutine(Routine r) {
+        Dialogs.confirmDelete(this, getString(R.string.timer_delete_routine), r.name, () -> {
+            java.util.List<Routine> list = loadRoutines(prefs);
+            for (int i = 0; i < list.size(); i++) {
+                if (list.get(i).id == r.id) {
+                    list.remove(i);
+                    break;
+                }
+            }
+            saveRoutines(prefs, list);
+            showRoutines(); // a running timer keeps going with its name
+        });
+    }
+
+    /** Add (null) or edit a routine: a name and 1 to 600 minutes. */
+    AlertDialog editRoutine(Routine existing) {
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_timer_routine, null);
+        TextInputLayout nameLayout = view.findViewById(R.id.routineNameLayout);
+        TextInputLayout minutesLayout = view.findViewById(R.id.routineMinutesLayout);
+        TextInputEditText name = view.findViewById(R.id.routineNameInput);
+        TextInputEditText minutes = view.findViewById(R.id.routineMinutesInput);
+        if (existing != null) {
+            name.setText(existing.name);
+            minutes.setText(String.valueOf(existing.minutes));
+        }
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(existing == null ? R.string.timer_add_routine : R.string.timer_edit_routine)
+                .setView(view)
+                .setPositiveButton(R.string.save, null)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = Dialogs.text(name);
+            int value = Dialogs.number(minutes, -1);
+            nameLayout.setError(text.isEmpty() ? getString(R.string.error_required) : null);
+            boolean validMinutes = value >= 1 && value <= MAX_MINUTES;
+            minutesLayout.setError(validMinutes ? null : getString(R.string.timer_minutes_error, MAX_MINUTES));
+            if (text.isEmpty() || !validMinutes) {
+                return;
+            }
+            String clean = text.length() > MAX_ROUTINE_NAME ? text.substring(0, MAX_ROUTINE_NAME) : text;
+            java.util.List<Routine> list = loadRoutines(prefs);
+            if (existing == null) {
+                long id = 1;
+                for (Routine r : list) {
+                    id = Math.max(id, r.id + 1);
+                }
+                list.add(new Routine(id, clean, value));
+            } else {
+                for (int i = 0; i < list.size(); i++) {
+                    if (list.get(i).id == existing.id) {
+                        list.set(i, new Routine(existing.id, clean, value));
+                    }
+                }
+                // Chosen but not started yet: use the new length and name straight away.
+                if ((ROUTINE_PREFIX + existing.id).equals(preset) && !isTimerOn && remainingMillis == totalMillis) {
+                    presetName = clean;
+                    totalMillis = remainingMillis = value * 60_000L;
+                    showLabel();
+                    updateTimer();
+                    saveState();
+                }
+            }
+            saveRoutines(prefs, list);
+            showRoutines();
+            dialog.dismiss();
+        }));
+        Dialogs.showWithKeyboard(dialog);
+        return dialog;
     }
 
     public void getready(View v) {

@@ -90,6 +90,8 @@ public final class TimerAlarm {
         public final boolean running;
         public final long endMillis;
         final String preset;
+        /** The name of one of My Routines (null for the built-in ones). */
+        String presetName;
 
         private TimerState(boolean running, long endMillis, String preset) {
             this.running = running;
@@ -99,8 +101,10 @@ public final class TimerAlarm {
 
         static TimerState read(Context context) {
             SharedPreferences p = context.getSharedPreferences("timer", Context.MODE_PRIVATE);
-            return new TimerState(p.getBoolean("state_running", false), p.getLong("state_end", 0),
+            TimerState s = new TimerState(p.getBoolean("state_running", false), p.getLong("state_end", 0),
                     p.getString("state_preset", null));
+            s.presetName = p.getString("state_preset_name", null);
+            return s;
         }
 
         String routineName(Context context) {
@@ -110,6 +114,8 @@ public final class TimerAlarm {
                 return context.getString(com.shajitha.familyapp.R.string.timer_name_screen_time);
             } else if ("clean_up".equals(preset)) {
                 return context.getString(com.shajitha.familyapp.R.string.timer_name_clean_up);
+            } else if (preset != null && preset.startsWith("routine:") && presetName != null) {
+                return presetName; // one of My Routines
             }
             return context.getString(com.shajitha.familyapp.R.string.title_timer);
         }
