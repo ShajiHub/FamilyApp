@@ -71,28 +71,65 @@ public final class ReminderAlarms {
         }
     }
 
+    /**
+     * The day whose alerts count. A healthy habit is daily: if its date has passed (it wasn't ticked
+     * yesterday), it still reminds today. Everything else uses its own date.
+     */
+    static String alertDate(Reminder r) {
+        if (isDailyHabit(r)) {
+            java.util.Calendar c = java.util.Calendar.getInstance(TimeZone.getDefault());
+            c.setTimeInMillis(ReminderScheduler.clock.now());
+            String today = new Recurrence.Day(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+                    c.get(java.util.Calendar.DAY_OF_MONTH)).toString();
+            if (r.dueDate.compareTo(today) < 0) {
+                return today;
+            }
+        }
+        return r.dueDate;
+    }
+
     /** Every alert of this reminder's current date (and its "remind me later"), earliest first. */
     static List<Alert> alertsOf(Context context, Reminder r) {
         List<Alert> list = new ArrayList<>();
-        Recurrence.Day due = Recurrence.Day.parse(r.dueDate);
-        if (due == null || !Reminder.STATUS_ACTIVE.equals(r.status)) {
+        String first = alertDate(r);
+        Recurrence.Day firstDay = Recurrence.Day.parse(first);
+        if (firstDay == null || !Reminder.STATUS_ACTIVE.equals(r.status)) {
             return list;
         }
-        String time = ReminderSettings.effectiveAlertTime(context, r);
-        TimeZone zone = TimeZone.getDefault();
-        for (int days : Recurrence.parseAlertDays(r.alertDays)) {
-            long at = Recurrence.alertMoment(due, days, time, zone);
-            // "Remind me later" replaces the alerts before it.
-            if (r.snoozedUntil == null || at >= r.snoozedUntil) {
-                // Includes the time: moving a reminder to a new time on the same day rings again.
-                list.add(new Alert(r, at, r.id + "|" + r.dueDate + "|" + days + "|" + time));
-            }
+        // A daily habit also has tomorrow's times, so its first reminder tomorrow is always set.
+        List<String> dates = new ArrayList<>();
+        dates.add(first);
+        if (isDailyHabit(r)) {
+            dates.add(firstDay.plusDays(1).toString());
+        }
+        for (String date : dates) {
+            addAlerts(context, r, date, list);
         }
         if (r.snoozedUntil != null) {
             list.add(new Alert(r, r.snoozedUntil, r.id + "|later|" + r.snoozedUntil));
         }
         Collections.sort(list, (a, b) -> Long.compare(a.at, b.at));
         return list;
+    }
+
+    static boolean isDailyHabit(Reminder r) {
+        return Reminder.TYPE_HABIT.equals(r.type) && !Recurrence.NONE.equals(r.repeatUnit);
+    }
+
+    private static void addAlerts(Context context, Reminder r, String date, List<Alert> list) {
+        Recurrence.Day due = Recurrence.Day.parse(date);
+        java.util.List<String> times = ReminderSettings.alertTimes(context, r);
+        TimeZone zone = TimeZone.getDefault();
+        for (int days : Recurrence.parseAlertDays(r.alertDays)) {
+            for (String time : times) { // usually one; a habit can have several a day
+                long at = Recurrence.alertMoment(due, days, time, zone);
+                // "Remind me later" replaces the alerts before it.
+                if (r.snoozedUntil == null || at >= r.snoozedUntil) {
+                    // Includes the time: each time of day is its own alert, and a new time rings again.
+                    list.add(new Alert(r, at, r.id + "|" + date + "|" + days + "|" + time));
+                }
+            }
+        }
     }
 
     /** Alerts that may still be shown: after the reminder was last changed, and not shown yet. */
@@ -240,7 +277,13 @@ public final class ReminderAlarms {
     static Set<String> prune(Set<String> delivered, List<Reminder> active) {
         Set<String> current = new HashSet<>();
         for (Reminder r : active) {
-            current.add(r.id + "|" + r.dueDate + "|");
+            current.add(r.id + "|" + alertDate(r) + "|");
+            if (isDailyHabit(r)) {
+                Recurrence.Day d = Recurrence.Day.parse(alertDate(r));
+                if (d != null) {
+                    current.add(r.id + "|" + d.plusDays(1) + "|");
+                }
+            }
             if (r.snoozedUntil != null) {
                 current.add(r.id + "|later|" + r.snoozedUntil);
             }

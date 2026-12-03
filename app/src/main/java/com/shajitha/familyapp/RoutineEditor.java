@@ -105,8 +105,26 @@ final class RoutineEditor {
         final String[] alertTime = {existing != null && existing.alertTime != null ? existing.alertTime
                 : ReminderSettings.alertTime(context)};
         remind.setChecked(reminderOn);
-        timeLayout.setVisibility(reminderOn ? View.VISIBLE : View.GONE);
-        remind.setOnCheckedChangeListener((b, on) -> timeLayout.setVisibility(on ? View.VISIBLE : View.GONE));
+        // Habits: a list of times a day (chores: one time).
+        View timesBox = view.findViewById(R.id.routineTimesBox);
+        java.util.List<String> times = new java.util.ArrayList<>();
+        if (habit) {
+            for (String t : alertTime[0].split(",")) {
+                if (!t.trim().isEmpty()) {
+                    times.add(t.trim());
+                }
+            }
+            showTimes(context, view, times);
+        }
+        View shown = habit ? timesBox : timeLayout;
+        if (habit) {
+            timeLayout.setVisibility(View.GONE); // habits use the list of times instead
+        }
+        shown.setVisibility(reminderOn ? View.VISIBLE : View.GONE);
+        remind.setOnCheckedChangeListener((b, on) -> shown.setVisibility(on ? View.VISIBLE : View.GONE));
+        if (!habit) {
+            alertTime[0] = alertTime[0].split(",")[0];
+        }
         time.setText(formatTime(context, alertTime[0]));
         time.setOnClickListener(v -> {
             int[] t = Recurrence.parseTime(alertTime[0]);
@@ -149,13 +167,77 @@ final class RoutineEditor {
                 }
             }
             r.alertDays = remind.isChecked() ? "0" : "";
-            r.alertTime = remind.isChecked() ? alertTime[0] : null;
+            r.alertTime = !remind.isChecked() ? null : habit ? android.text.TextUtils.join(",", times) : alertTime[0];
             Context app = context.getApplicationContext();
             AppDatabase.write(() -> Reminders.save(app, r));
             dialog.dismiss();
         }));
         Dialogs.showWithKeyboard(dialog);
         return dialog;
+    }
+
+    /**
+     * A habit's reminder times as chips: tap one to change it, ✕ to remove it (one always stays),
+     * "Add a time" for another (up to 8). Kept sorted, without repeats.
+     */
+    static void showTimes(Context context, View view, java.util.List<String> times) {
+        java.util.Collections.sort(times);
+        com.google.android.material.chip.ChipGroup group = view.findViewById(R.id.routineTimes);
+        group.removeAllViews();
+        for (String t : new java.util.ArrayList<>(times)) {
+            com.google.android.material.chip.Chip chip = new com.google.android.material.chip.Chip(context);
+            chip.setText(formatTime(context, t));
+            chip.setCloseIconVisible(times.size() > 1);
+            chip.setCloseIconContentDescription(context.getString(R.string.habits_remove_time, formatTime(context, t)));
+            chip.setOnClickListener(v -> pickTime(context, t, chosen -> {
+                times.remove(t);
+                if (!times.contains(chosen)) {
+                    times.add(chosen);
+                }
+                showTimes(context, view, times);
+            }));
+            chip.setOnCloseIconClickListener(v -> {
+                if (times.size() > 1) {
+                    times.remove(t);
+                    showTimes(context, view, times);
+                }
+            });
+            group.addView(chip);
+        }
+        View add = view.findViewById(R.id.routineAddTime);
+        add.setEnabled(times.size() < Reminders.MAX_ALERT_TIMES);
+        add.setOnClickListener(v -> pickTime(context, times.isEmpty() ? "12:00" : nextHour(times.get(times.size() - 1)), chosen -> {
+            if (!times.contains(chosen) && times.size() < Reminders.MAX_ALERT_TIMES) {
+                times.add(chosen);
+            }
+            showTimes(context, view, times);
+        }));
+    }
+
+    private static String nextHour(String hhmm) {
+        int[] t = Recurrence.parseTime(hhmm);
+        return String.format(Locale.US, "%02d:%02d", Math.min(23, t[0] + 3), t[1]);
+    }
+
+    interface OnTime {
+        void onTime(String hhmm);
+    }
+
+    private static void pickTime(Context context, String start, OnTime onTime) {
+        int[] t = Recurrence.parseTime(start);
+        new TimePickerDialog(context, (picker, h, m) -> onTime.onTime(String.format(Locale.US, "%02d:%02d", h, m)),
+                t[0], t[1], DateFormat.is24HourFormat(context)).show();
+    }
+
+    /** "9:00 AM, 12:00 PM, 3:00 PM" */
+    static String formatTimes(Context context, String csv) {
+        StringBuilder sb = new StringBuilder();
+        for (String t : csv.split(",")) {
+            if (!t.trim().isEmpty()) {
+                sb.append(sb.length() == 0 ? "" : ", ").append(formatTime(context, t.trim()));
+            }
+        }
+        return sb.toString();
     }
 
     static String formatDay(Context context, String yyyyMmDd) {

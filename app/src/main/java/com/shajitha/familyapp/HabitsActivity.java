@@ -239,7 +239,7 @@ public class HabitsActivity extends BaseActivity {
             FamilyMember m = Members.find(members, habit.memberId);
             String details = m == null ? getString(R.string.members_everyone) : Members.label(m);
             if (!habit.alertDays.isEmpty() && habit.alertTime != null) {
-                details += " · 🔔 " + RoutineEditor.formatTime(HabitsActivity.this, habit.alertTime);
+                details += " · 🔔 " + RoutineEditor.formatTimes(HabitsActivity.this, habit.alertTime);
             }
             ((TextView) v.findViewById(R.id.habitDetails)).setText(details);
             CheckBox check = v.findViewById(R.id.habitToday);

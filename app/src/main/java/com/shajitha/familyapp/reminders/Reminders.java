@@ -30,6 +30,9 @@ public final class Reminders {
         return AppDatabase.get(context).dao();
     }
 
+    /** A healthy habit can remind at up to this many times a day. */
+    public static final int MAX_ALERT_TIMES = 8;
+
     /** Thrown for input that can't be saved (empty title, invalid date, ...). */
     public static final class InvalidReminderException extends IllegalArgumentException {
         InvalidReminderException(String message) {
@@ -58,8 +61,20 @@ public final class Reminders {
         if (r.dueTime != null && !r.dueTime.matches("([01]\\d|2[0-3]):[0-5]\\d")) {
             throw new InvalidReminderException("dueTime");
         }
-        if (r.alertTime != null && !r.alertTime.matches("([01]\\d|2[0-3]):[0-5]\\d")) {
-            throw new InvalidReminderException("alertTime");
+        if (r.alertTime != null) {
+            // One time, or several for a healthy habit: checked, sorted, no repeats, at most 8.
+            java.util.TreeSet<String> times = new java.util.TreeSet<>();
+            for (String t : r.alertTime.split(",")) {
+                String time = t.trim();
+                if (!time.matches("([01]\\d|2[0-3]):[0-5]\\d")) {
+                    throw new InvalidReminderException("alertTime");
+                }
+                times.add(time);
+            }
+            if (times.isEmpty() || times.size() > MAX_ALERT_TIMES) {
+                throw new InvalidReminderException("alertTime");
+            }
+            r.alertTime = android.text.TextUtils.join(",", times);
         }
         switch (r.repeatUnit) {
             case Recurrence.NONE:
@@ -323,7 +338,7 @@ public final class Reminders {
         if (r == null) {
             throw new InvalidReminderException("id");
         }
-        if (newTime != null) {
+        if (newTime != null && !Reminder.TYPE_HABIT.equals(r.type)) { // a habit keeps its own list of times
             r.dueTime = newTime;
             if (!r.alertDays.isEmpty()) {
                 r.alertTime = newTime;

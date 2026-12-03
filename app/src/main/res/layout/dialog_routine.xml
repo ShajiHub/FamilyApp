@@ -104,5 +104,27 @@
                 android:focusable="false"
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Habits: one or more reminder times a day (tap a time to change it, ✕ to remove it). -->
+        <LinearLayout
+            android:id="@+id/routineTimesBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/routineTimes"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <Button
+                android:id="@+id/routineAddTime"
+                style="@style/Widget.FamilyApp.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/habits_add_time"
+                app:icon="@drawable/ic_add" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

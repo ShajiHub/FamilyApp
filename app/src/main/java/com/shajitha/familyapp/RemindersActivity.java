@@ -365,7 +365,9 @@ public class RemindersActivity extends BaseActivity {
         boolean active = Reminder.STATUS_ACTIVE.equals(r.status);
         if (active) {
             m.add(0, 1, 0, R.string.reminders_later);
-            m.add(0, 2, 1, R.string.reminders_reschedule);
+            if (!Reminder.TYPE_HABIT.equals(r.type)) {
+                m.add(0, 2, 1, R.string.reminders_reschedule);
+            }
             if (Reminder.TYPE_LIBRARY.equals(r.type)) {
                 m.add(0, 3, 2, R.string.reminders_renewed);
             }
@@ -619,6 +621,7 @@ public class RemindersActivity extends BaseActivity {
             snooze.setContentDescription(getString(R.string.reminders_snooze) + ": " + r.title);
             snooze.setOnClickListener(x -> snooze(r));
             Button reschedule = v.findViewById(R.id.reminderReschedule);
+            reschedule.setVisibility(Reminder.TYPE_HABIT.equals(r.type) ? View.GONE : View.VISIBLE); // daily, own times
             reschedule.setContentDescription(getString(R.string.reminders_reschedule) + ": " + r.title);
             reschedule.setOnClickListener(x -> showReschedule(r));
             View more = v.findViewById(R.id.reminderMore);

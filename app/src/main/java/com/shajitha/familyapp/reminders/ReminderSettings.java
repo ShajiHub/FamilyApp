@@ -45,7 +45,27 @@ public final class ReminderSettings {
      */
     @NonNull
     public static String effectiveAlertTime(Context context, @NonNull Reminder r) {
-        return r.alertTime != null ? r.alertTime : alertTime(context);
+        return alertTimes(context, r).get(0);
+    }
+
+    /**
+     * Every time of day a reminder notifies, earliest first. Usually one; a healthy habit can have
+     * several (for example "Drink water" at 9:00, 12:00 and 15:00), stored as "09:00,12:00,15:00".
+     */
+    @NonNull
+    public static java.util.List<String> alertTimes(Context context, @NonNull Reminder r) {
+        java.util.List<String> times = new java.util.ArrayList<>();
+        if (r.alertTime != null) {
+            for (String t : r.alertTime.split(",")) {
+                if (!t.trim().isEmpty()) {
+                    times.add(t.trim());
+                }
+            }
+        }
+        if (times.isEmpty()) {
+            times.add(alertTime(context));
+        }
+        return times;
     }
 
     /**

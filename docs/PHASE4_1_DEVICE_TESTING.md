@@ -80,6 +80,37 @@ you press it; it is never part of an update.
 - [ ] Two reminders at the same minute: one sound, one group; Snooze or Done on one leaves the other.
 - [ ] A daily reminder: Done moves it to tomorrow at the same time, with 3 snoozes again.
 
+## 1d. Timer: My Routines
+
+- [ ] Daily Life → Timer → **My Routines** → **Add a routine**: "Reading", 20 minutes. Add "Exercise", 15.
+- [ ] Tap **Reading**: the Timer starts at 20:00 and shows "Reading". Pause, Resume and Reset work as
+      before; with a 1-minute routine the gentle chime plays at the end.
+- [ ] ⋮ on a routine: Edit (new name or minutes), Move up / Move down, Delete (asks first).
+- [ ] Close FamilyApp completely and reopen: the routines are still there, in your order.
+- [ ] With Settings → "Alert when the timer finishes" on, start a routine and leave the app:
+      the "Time's up" notification names the routine.
+
+## 1e. Healthy Habits: several reminder times
+
+- [ ] Daily Life → Healthy Habits → add "Drink water". **Remind me** is off at first (no notifications
+      until you turn it on).
+- [ ] Turn on Remind me: one time appears. Tap it to change it to a few minutes from now, then
+      **Add a time** twice more (e.g. +5 and +10 minutes). ✕ removes a time (one always stays).
+- [ ] Each time, a notification arrives (Done, Snooze 10 min; no Reschedule for habits). It does
+      **not** tick the habit by itself.
+- [ ] Tick the habit for today: no more nudges today; the same times come back tomorrow.
+- [ ] Don't tick it: the reminders still come tomorrow (habits are daily).
+- [ ] A habit and a family reminder at the same minute: one grouped notification.
+- [ ] Another habit with its own times, and one with Remind me off: each behaves on its own.
+- [ ] Restart the emulator between two times: the next one still arrives; a missed one shows once.
+- [ ] The habit's 7-day dots and history are unchanged after editing its times.
+
+## 1f. Family Planner
+
+- [ ] Home → Family Planner shows **Monthly Schedule** and **Reminders & Renewals** (no separate
+      Library card). Reminders & Renewals → Library chip still lists library books with Returned,
+      Renewed, Snooze and Reschedule.
+
 ## 2. Reminders: one alarm, several at the same time
 
 Settings → turn on **Reminder alerts**. For on-time alerts, also allow **Alarms & reminders**

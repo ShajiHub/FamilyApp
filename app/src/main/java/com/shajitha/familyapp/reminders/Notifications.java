@@ -148,7 +148,9 @@ public final class Notifications {
             b.addAction(0, context.getString(R.string.notify_action_snooze),
                     ReminderActionReceiver.pendingIntent(context, ReminderActionReceiver.ACTION_SNOOZE, r.id));
         }
-        b.addAction(0, context.getString(R.string.notify_action_reschedule), openReschedule(context, r.id)); // this reminder's editor
+        if (!Reminder.TYPE_HABIT.equals(r.type)) { // a habit is daily, with its own times
+            b.addAction(0, context.getString(R.string.notify_action_reschedule), openReschedule(context, r.id)); // this reminder's editor
+        }
         if (!details) {
             b.setPublicVersion(publicVersion.build());
         }

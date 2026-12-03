@@ -42,13 +42,19 @@ public final class ReminderScheduler {
 
     /** The next alert moment for this reminder, or -1 if there is none (or it isn't active). */
     public static long nextAlert(@NonNull Context context, @NonNull Reminder r, long now) {
-        Recurrence.Day due = Recurrence.Day.parse(r.dueDate);
+        Recurrence.Day due = Recurrence.Day.parse(ReminderAlarms.alertDate(r));
         if (due == null || !Reminder.STATUS_ACTIVE.equals(r.status)) {
             return -1;
         }
-        String time = ReminderSettings.effectiveAlertTime(context, r);
-        return Recurrence.nextAlert(due, Recurrence.parseAlertDays(r.alertDays), time, r.snoozedUntil, now,
-                TimeZone.getDefault());
+        long best = -1;
+        for (String time : ReminderSettings.alertTimes(context, r)) {
+            long at = Recurrence.nextAlert(due, Recurrence.parseAlertDays(r.alertDays), time, r.snoozedUntil, now,
+                    TimeZone.getDefault());
+            if (at > 0 && (best < 0 || at < best)) {
+                best = at;
+            }
+        }
+        return best;
     }
 
     /**

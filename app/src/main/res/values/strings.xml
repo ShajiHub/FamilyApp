@@ -537,4 +537,7 @@
     <string name="timer_move_up">Move up</string>
     <string name="timer_move_down">Move down</string>
     <string name="timer_delete_routine">Delete this routine?</string>
+    <!-- Healthy Habits: several reminder times -->
+    <string name="habits_add_time">Add a time</string>
+    <string name="habits_remove_time">Remove %1$s</string>
 </resources>
