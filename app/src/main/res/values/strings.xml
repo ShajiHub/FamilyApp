@@ -537,6 +537,16 @@
     <string name="timer_move_up">Move up</string>
     <string name="timer_move_down">Move down</string>
     <string name="timer_delete_routine">Delete this routine?</string>
+    <!-- Timer limits (friendly; nothing is deleted) -->
+    <plurals name="timer_limit_timers">
+        <item quantity="one">You can have up to %1$d timer at once. Stop a timer or dismiss a finished one, then try again.</item>
+        <item quantity="other">You can have up to %1$d timers at once. Stop a timer or dismiss a finished one, then try again.</item>
+    </plurals>
+    <plurals name="timer_limit_routines">
+        <item quantity="one">You can save up to %1$d routine. Delete one you no longer use to add another.</item>
+        <item quantity="other">You can save up to %1$d routines. Delete one you no longer use to add another.</item>
+    </plurals>
+    <string name="timer_limit_duration">Choose a time from 1 second to 23:59:59</string>
     <!-- Healthy Habits: several reminder times -->
     <string name="habits_add_time">Add a time</string>
     <string name="habits_remove_time">Remove %1$s</string>
