@@ -33,6 +33,12 @@ import java.util.List;
  * a timer that was running, paused or had just finished carries on. The old settings are left as they
  * were, and the copy never runs again, so nothing is added twice after an update or a restart.
  *
+ * <p>Damaged data (it should not happen: Android writes the settings file in one piece): every save
+ * also keeps the previous version. If the saved value can't be read, it is put aside unchanged for
+ * diagnosis, and the previous version is used (at most the very last change is lost). If that can't
+ * be read either, the lists start empty; the older settings are <em>not</em> copied again, so routines
+ * the family deleted never come back. Data saved by a newer FamilyApp is never overwritten.
+ *
  * <p>Every change reads, changes and saves in one step (the Timer screen and the alarm can both
  * change timers). Nothing here schedules alarms or shows notifications.
  */
@@ -41,8 +47,15 @@ public final class TimerStore {
     public static final String PREFS = "timer";
     /** The current format. */
     static final String KEY_DATA = "timers_v2";
-    /** A saved value that couldn't be read is kept here (never thrown away), then the copy runs again. */
-    static final String KEY_UNREADABLE = "timers_v2_unreadable";
+    /** The version before the last save, used if the current one can't be read. */
+    static final String KEY_PREVIOUS = "timers_v2_previous";
+    /** Set once the older settings have been copied in; the copy never runs again. */
+    static final String KEY_COPIED = "timers_v2_copied";
+    /** Values that couldn't be read are kept unchanged under these keys (1 to 3), never overwritten. */
+    static final String KEY_UNREADABLE = "timers_v2_unreadable_";
+    static final int MAX_UNREADABLE_KEPT = 3;
+    /** What happened at the last recovery ("previous" or "empty") and when, for the Timer screen to explain. */
+    static final String KEY_RECOVERED = "timers_v2_recovered";
     static final int VERSION = 2;
 
     public static final int MAX_TIMERS = 10;
@@ -108,6 +121,11 @@ public final class TimerStore {
 
     @VisibleForTesting
     public static Clock clock = SYSTEM_CLOCK;
+
+    /** Phone uptime now, for the timer alarm. */
+    static long elapsedNow() {
+        return clock.elapsedMillis();
+    }
 
     // ---------- What is saved ----------
 
@@ -245,7 +263,7 @@ public final class TimerStore {
 
     /** Why a change wasn't made. The message is friendly and can be shown as it is. */
     public static final class TimerException extends RuntimeException {
-        public enum Reason { NAME_REQUIRED, DURATION, TOO_MANY_TIMERS, TOO_MANY_ROUTINES }
+        public enum Reason { NAME_REQUIRED, DURATION, TOO_MANY_TIMERS, TOO_MANY_ROUTINES, NEWER_DATA }
 
         public final Reason reason;
 
@@ -258,6 +276,8 @@ public final class TimerStore {
     /** Everything saved, as read in one go. */
     static final class Data {
         long nextId = 1;
+        /** Saved by a newer FamilyApp: shown, but never overwritten. */
+        boolean newer;
         final List<Routine> routines = new ArrayList<>();
         final List<Timer> timers = new ArrayList<>();
 
@@ -284,10 +304,12 @@ public final class TimerStore {
 
         static Data fromJson(String json) throws JSONException {
             JSONObject o = new JSONObject(json);
-            if (o.optInt("version", 0) != VERSION) {
-                throw new JSONException("unknown version");
+            int version = o.optInt("version", 0);
+            if (version < VERSION) {
+                throw new JSONException("unknown version " + version);
             }
             Data d = new Data();
+            d.newer = version > VERSION;
             long maxId = 0;
             JSONArray r = o.optJSONArray("routines");
             for (int i = 0; r != null && i < r.length() && d.routines.size() < MAX_ROUTINES; i++) {
@@ -340,6 +362,9 @@ public final class TimerStore {
 
     /** How long until the next running timer ends, or -1 when none is running. */
     public static long millisUntilNextEnd(@NonNull Context context) {
+        if (!inUse(context)) {
+            return -1; // nothing saved yet (and reading here never copies the older settings in)
+        }
         long next = -1;
         for (Timer t : timers(context)) {
             if (t.state == State.RUNNING) {
@@ -502,10 +527,10 @@ public final class TimerStore {
                     done.add(f);
                 }
             }
-            if (!done.isEmpty()) {
+            if (!done.isEmpty() && !d.newer) {
                 save(context, d);
             }
-            return done;
+            return d.newer ? new ArrayList<>() : done;
         }
     }
 
@@ -528,9 +553,56 @@ public final class TimerStore {
                     changed = true;
                 }
             }
+            if (changed && !d.newer) {
+                save(context, d);
+            }
+        }
+    }
+
+    /** Removes every Finished card (the family's choice; never done by itself). Returns how many. */
+    public static int dismissFinished(@NonNull Context context) {
+        synchronized (LOCK) {
+            Data d = load(context);
+            int before = d.timers.size();
+            for (int i = d.timers.size() - 1; i >= 0; i--) {
+                if (d.timers.get(i).state == State.FINISHED) {
+                    d.timers.remove(i);
+                }
+            }
+            int removed = before - d.timers.size();
+            if (removed > 0) {
+                save(context, d);
+            }
+            return removed;
+        }
+    }
+
+    /**
+     * After the phone restarts, running timers are moved onto the new uptime (worked out from the
+     * wall clock once), so a later clock change doesn't move them. Returns whether anything changed.
+     */
+    public static boolean followRestart(@NonNull Context context) {
+        synchronized (LOCK) {
+            if (!inUse(context)) {
+                return false;
+            }
+            Data d = load(context);
+            int boot = clock.bootCount(context);
+            if (d.newer || boot < 0) {
+                return false;
+            }
+            boolean changed = false;
+            for (int i = 0; i < d.timers.size(); i++) {
+                Timer t = d.timers.get(i);
+                if (t.state == State.RUNNING && t.endBoot != boot) {
+                    d.timers.set(i, running(context, t, t.remainingMillis(context)));
+                    changed = true;
+                }
+            }
             if (changed) {
                 save(context, d);
             }
+            return changed;
         }
     }
 
@@ -563,25 +635,104 @@ public final class TimerStore {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** Reads what is saved, copying the older Timer settings in the very first time. */
+    /** Whether the Timer has saved anything in this format yet (reading never copies anything in). */
+    public static boolean inUse(@NonNull Context context) {
+        SharedPreferences prefs = prefs(context);
+        return prefs.contains(KEY_DATA) || prefs.contains(KEY_COPIED);
+    }
+
+    /**
+     * Reads what is saved. The very first time, copies the older Timer settings in. If the saved value
+     * can't be read: keeps it aside, then uses the previous version, else starts empty (never copies the
+     * older settings again).
+     */
     static Data load(Context context) {
         SharedPreferences prefs = prefs(context);
         String json = prefs.getString(KEY_DATA, null);
-        if (json != null) {
-            try {
-                return Data.fromJson(json);
-            } catch (JSONException | RuntimeException e) {
-                // Keep the unreadable value (never thrown away), then start again from the older settings.
-                prefs.edit().putString(KEY_UNREADABLE, json).apply();
-            }
+        if (json == null && !prefs.contains(KEY_COPIED)) {
+            Data d = migrate(context, prefs);
+            save(context, d);
+            return d;
         }
-        Data d = migrate(context, prefs);
-        save(context, d);
-        return d;
+        Data d = parse(json);
+        if (d != null) {
+            return d;
+        }
+        // The current value is missing or damaged.
+        keepUnreadable(prefs, json);
+        String previous = prefs.getString(KEY_PREVIOUS, null);
+        Data recovered = parse(previous);
+        String how = recovered != null ? "previous" : "empty";
+        if (recovered == null) {
+            keepUnreadable(prefs, previous);
+            recovered = new Data();
+        }
+        // Ids are never used twice, even after going back to an older version.
+        recovered.nextId = Math.max(recovered.nextId, prefs.getLong(KEY_NEXT_ID, 1));
+        prefs.edit().putString(KEY_RECOVERED, how + "|" + clock.wallMillis()).apply();
+        if (!recovered.newer) {
+            save(context, recovered);
+        }
+        return recovered;
     }
 
+    /** Ids handed out so far, saved apart from the data. */
+    static final String KEY_NEXT_ID = "timers_v2_next_id";
+
+    @Nullable
+    private static Data parse(@Nullable String json) {
+        if (json == null) {
+            return null;
+        }
+        try {
+            return Data.fromJson(json);
+        } catch (JSONException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Keeps an unreadable value for diagnosis, in the first free place; the ones already kept stay as they are. */
+    private static void keepUnreadable(SharedPreferences prefs, @Nullable String json) {
+        if (json == null) {
+            return;
+        }
+        for (int i = 1; i <= MAX_UNREADABLE_KEPT; i++) {
+            String kept = prefs.getString(KEY_UNREADABLE + i, null);
+            if (json.equals(kept)) {
+                return;
+            }
+            if (kept == null) {
+                prefs.edit().putString(KEY_UNREADABLE + i, json).apply();
+                return;
+            }
+        }
+    }
+
+    /**
+     * What the last recovery did: "previous" (went back one change) or "empty" (nothing could be read),
+     * or null. The damaged values are kept; see {@link #KEY_UNREADABLE}.
+     */
+    @Nullable
+    public static String lastRecovery(@NonNull Context context) {
+        String r = prefs(context).getString(KEY_RECOVERED, null);
+        return r == null ? null : r.substring(0, Math.max(0, r.indexOf('|')));
+    }
+
+    /** Saves, keeping the version before it. Data from a newer FamilyApp is never overwritten. */
     private static void save(Context context, Data d) {
-        prefs(context).edit().putString(KEY_DATA, d.toJson()).apply();
+        if (d.newer) {
+            throw new TimerException(TimerException.Reason.NEWER_DATA, context.getString(R.string.timer_newer_data));
+        }
+        SharedPreferences prefs = prefs(context);
+        String current = prefs.getString(KEY_DATA, null);
+        SharedPreferences.Editor e = prefs.edit()
+                .putString(KEY_DATA, d.toJson())
+                .putBoolean(KEY_COPIED, true)
+                .putLong(KEY_NEXT_ID, d.nextId);
+        if (current != null && parse(current) != null) {
+            e.putString(KEY_PREVIOUS, current);
+        }
+        e.apply();
     }
 
     /** The one-time copy of the older Timer settings. The old values are only read, never changed. */

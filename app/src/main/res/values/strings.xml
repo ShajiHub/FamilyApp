@@ -546,6 +546,17 @@
         <item quantity="one">You can save up to %1$d routine. Delete one you no longer use to add another.</item>
         <item quantity="other">You can save up to %1$d routines. Delete one you no longer use to add another.</item>
     </plurals>
+    <string name="timer_newer_data">These timers were saved by a newer version of FamilyApp. Update FamilyApp to change them.</string>
+    <string name="timer_notify_finished_title">Time\'s up: %1$s</string>
+    <string name="timer_notify_finished_text">Tap to open the Timer</string>
+    <plurals name="timer_notify_group_title">
+        <item quantity="one">%1$d timer finished</item>
+        <item quantity="other">%1$d timers finished</item>
+    </plurals>
+    <plurals name="timer_notify_public">
+        <item quantity="one">A timer from FamilyApp finished</item>
+        <item quantity="other">%1$d timers from FamilyApp finished</item>
+    </plurals>
     <string name="timer_limit_duration">Choose a time from 1 second to 23:59:59</string>
     <!-- Healthy Habits: several reminder times -->
     <string name="habits_add_time">Add a time</string>

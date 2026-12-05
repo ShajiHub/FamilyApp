@@ -179,6 +179,8 @@ public class SettingsActivity extends BaseActivity {
             } else if (!on) {
                 TimerAlarm.cancel(this);
             }
+            // Several timers: set or cancel their one alarm to match (never turns alerts on).
+            com.shajitha.familyapp.timer.TimerAlarms.update(this);
         }
     }
 

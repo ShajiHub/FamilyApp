@@ -140,6 +140,10 @@
         <receiver
             android:name=".reminders.TimerAlarm$Receiver"
             android:exported="false" />
+        <!-- The one alarm for all running timers (Timer, several timers at once). Not exported. -->
+        <receiver
+            android:name=".timer.TimerAlarms$Receiver"
+            android:exported="false" />
         <!-- Not exported: Android's own "phone finished starting" broadcast still reaches it. -->
         <receiver
             android:name=".reminders.BootReceiver"
@@ -147,6 +151,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

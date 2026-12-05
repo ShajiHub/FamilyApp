@@ -94,7 +94,7 @@ public final class Notifications {
         return ReminderSettings.reminderSound(context) ? CHANNEL_REMINDERS : CHANNEL_REMINDERS_QUIET;
     }
 
-    static String timerChannel(Context context) {
+    public static String timerChannel(Context context) {
         return ReminderSettings.timerSound(context) ? CHANNEL_TIMER : CHANNEL_TIMER_QUIET;
     }
 

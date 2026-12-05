@@ -171,12 +171,72 @@ public class TimerStoreTest {
         assertTrue("already finished, not reported again", TimerStore.finishDue(context).isEmpty());
     }
 
+    // ---------- Damaged or newer data ----------
+
     @Test
-    public void anUnreadableSaveIsKeptAndTheOlderSettingsAreCopiedAgain() {
-        prefs.edit().putString(TimerStore.KEY_DATA, "{not json").putInt("minutes_get_ready", 5).commit();
-        assertEquals(3, TimerStore.routines(context).size());
-        assertEquals("Get Ready 300", names(TimerStore.routines(context)).get(0));
-        assertEquals("{not json", prefs.getString(TimerStore.KEY_UNREADABLE, null));
+    public void damagedDataGoesBackOneChangeAndDeletedRoutinesStayDeleted() {
+        prefs.edit().putString("my_routines", "[{\"id\":1,\"name\":\"Reading\",\"minutes\":20}]").commit();
+        List<Routine> first = TimerStore.routines(context);
+        TimerStore.deleteRoutine(context, first.get(1).id); // Screen Time deleted
+        TimerStore.addRoutine(context, "Study", 1800, null); // the very last change
+        prefs.edit().putString(TimerStore.KEY_DATA, "{damaged").commit();
+
+        assertEquals("the version before the last change; Screen Time stays deleted",
+                List.of("Get Ready 900", "Clean Up 1800", "Reading 1200"), names(TimerStore.routines(context)));
+        assertEquals("previous", TimerStore.lastRecovery(context));
+        assertEquals("kept for diagnosis, unchanged", "{damaged", prefs.getString(TimerStore.KEY_UNREADABLE + 1, null));
+        // Ids are never used again, even the one the lost change had.
+        long lostId = first.get(first.size() - 1).id + 1;
+        assertTrue(TimerStore.addRoutine(context, "Study", 1800, null).id > lostId);
+        // Working normally again: saves keep going and nothing else changes.
+        assertEquals(4, TimerStore.routines(context).size());
+    }
+
+    @Test
+    public void whenNothingCanBeReadTheListsStartEmptyAndTheOlderSettingsAreNotCopiedAgain() {
+        prefs.edit().putString("my_routines", "[{\"id\":1,\"name\":\"Reading\",\"minutes\":20}]").commit();
+        TimerStore.deleteRoutine(context, TimerStore.routines(context).get(0).id);
+        prefs.edit().putString(TimerStore.KEY_DATA, "{bad one").putString(TimerStore.KEY_PREVIOUS, "{bad two").commit();
+
+        assertTrue("deleted routines never come back from the older settings", TimerStore.routines(context).isEmpty());
+        assertEquals("empty", TimerStore.lastRecovery(context));
+        assertEquals("{bad one", prefs.getString(TimerStore.KEY_UNREADABLE + 1, null));
+        assertEquals("{bad two", prefs.getString(TimerStore.KEY_UNREADABLE + 2, null));
+        assertTrue("the older settings are still there, untouched", prefs.getString("my_routines", "").contains("Reading"));
+
+        // A later problem never overwrites what was kept.
+        prefs.edit().putString(TimerStore.KEY_DATA, "{bad three").putString(TimerStore.KEY_PREVIOUS, "{bad three").commit();
+        TimerStore.routines(context);
+        assertEquals("{bad one", prefs.getString(TimerStore.KEY_UNREADABLE + 1, null));
+        assertEquals("{bad two", prefs.getString(TimerStore.KEY_UNREADABLE + 2, null));
+        assertEquals("{bad three", prefs.getString(TimerStore.KEY_UNREADABLE + 3, null));
+    }
+
+    @Test
+    public void dataSavedByANewerFamilyAppIsShownButNeverOverwritten() {
+        String newer = "{\"version\":3,\"nextId\":9,\"routines\":[{\"id\":2,\"name\":\"Reading\",\"seconds\":60,"
+                + "\"colour\":\"blue\"}],\"timers\":[{\"id\":5,\"name\":\"Bath\",\"total\":60000,\"state\":\"RUNNING\","
+                + "\"endElapsed\":0,\"endBoot\":-1,\"endWall\":1}]}";
+        prefs.edit().putString(TimerStore.KEY_DATA, newer).commit();
+        assertEquals(List.of("Reading 60"), names(TimerStore.routines(context)));
+        try {
+            TimerStore.addRoutine(context, "Study", 60, null);
+            fail();
+        } catch (TimerException e) {
+            assertEquals(TimerException.Reason.NEWER_DATA, e.reason);
+        }
+        assertTrue("nothing is changed by itself", TimerStore.finishDue(context).isEmpty());
+        assertEquals(newer, prefs.getString(TimerStore.KEY_DATA, null));
+    }
+
+    @Test
+    public void lookingForRunningTimersNeverCopiesTheOlderSettings() {
+        prefs.edit().putString("my_routines", "[{\"id\":1,\"name\":\"Reading\",\"minutes\":20}]").commit();
+        assertFalse(TimerStore.inUse(context));
+        assertEquals(-1, TimerStore.millisUntilNextEnd(context));
+        assertFalse(TimerStore.followRestart(context));
+        assertFalse(TimerStore.inUse(context));
+        assertNull(prefs.getString(TimerStore.KEY_DATA, null));
     }
 
     // ---------- Several timers ----------

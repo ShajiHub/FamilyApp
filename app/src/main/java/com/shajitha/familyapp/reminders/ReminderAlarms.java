@@ -314,7 +314,7 @@ public final class ReminderAlarms {
     }
 
     @VisibleForTesting
-    static void resetForTests(Context context) {
+    public static void resetForTests(Context context) {
         prefs(context).edit().clear().commit();
     }
 
