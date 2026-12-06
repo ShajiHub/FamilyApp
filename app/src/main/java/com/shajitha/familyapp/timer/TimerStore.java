@@ -892,6 +892,7 @@ public final class TimerStore {
     @VisibleForTesting
     @android.annotation.SuppressLint("ApplySharedPref") // tests need it written straight away
     public static void resetForTests(@NonNull Context context) {
+        TimerVoice.resetForTests();
         prefs(context).edit().clear().commit();
         clock = SYSTEM_CLOCK;
     }

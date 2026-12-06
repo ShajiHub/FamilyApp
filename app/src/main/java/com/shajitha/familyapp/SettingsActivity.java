@@ -66,6 +66,18 @@ public class SettingsActivity extends BaseActivity {
         timerSound.setChecked(ReminderSettings.timerSound(this));
         reminderSound.setChecked(ReminderSettings.reminderSound(this));
         timerSound.setOnCheckedChangeListener((b, on) -> ReminderSettings.setTimerSound(this, on));
+        // Optional voice: off unless switched on here.
+        MaterialSwitch timerVoice = setUpSwitch(R.id.settingTimerVoice, R.string.settings_timer_voice, R.string.settings_timer_voice_summary);
+        timerVoice.setChecked(ReminderSettings.timerVoice(this));
+        timerVoice.setOnCheckedChangeListener((b, on) -> ReminderSettings.setTimerVoice(this, on));
+        findViewById(R.id.previewVoice).setOnClickListener(v -> com.shajitha.familyapp.timer.TimerVoice.preview(this, available -> {
+            if (!available && !isFinishing()) {
+                new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setMessage(R.string.settings_voice_unavailable)
+                        .setPositiveButton(R.string.timer_notice_ok, null)
+                        .show();
+            }
+        }));
         reminderSound.setOnCheckedChangeListener((b, on) -> ReminderSettings.setReminderSound(this, on));
         findViewById(R.id.previewChime).setOnClickListener(v -> com.shajitha.familyapp.reminders.Sounds.playChime(this));
 

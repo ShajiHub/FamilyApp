@@ -8,9 +8,11 @@ import android.content.Intent;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import com.shajitha.familyapp.reminders.ReminderSettings;
+import com.shajitha.familyapp.reminders.Sounds;
 import com.shajitha.familyapp.reminders.TimerAlarm;
 
 import java.util.List;
@@ -88,6 +90,38 @@ public final class TimerAlarms {
     }
 
     /**
+     * When a timer's time is up (the alarm, or the Timer screen's own second-by-second check): marks
+     * the finished timers and lets the family know once, whichever of the two gets there first.
+     * <ul>
+     *   <li>On the Timer screen: the chime (if switched on and the phone's sound settings allow it).</li>
+     *   <li>Elsewhere: the "Time's up" notification (if alerts are on), which chimes by itself.</li>
+     *   <li>Then the timer names, aloud, if the voice is switched on ({@link TimerVoice}).</li>
+     * </ul>
+     * Call on the main thread. {@code whenQuiet} runs once nothing more will be said.
+     */
+    @NonNull
+    public static List<TimerStore.Timer> deliverAndAnnounce(@NonNull Context context, @Nullable Runnable whenQuiet) {
+        boolean onScreen = screenVisible;
+        List<TimerStore.Timer> done = TimerStore.inUse(context)
+                ? TimerStore.finishDue(context) : java.util.Collections.<TimerStore.Timer>emptyList();
+        boolean chimed = false;
+        if (!done.isEmpty()) {
+            boolean soundOn = ReminderSettings.timerSound(context) && Sounds.soundAllowed(context);
+            if (onScreen) {
+                if (soundOn) {
+                    Sounds.playChime(context);
+                    chimed = true;
+                }
+            } else {
+                chimed = TimerNotifications.showFinished(context, done) && soundOn;
+            }
+        }
+        update(context);
+        TimerVoice.announce(context, done, chimed, !onScreen, whenQuiet);
+        return done;
+    }
+
+    /**
      * If the older single Timer was running, paused or showing "Time Up" (for example FamilyApp was
      * updated meanwhile), copies it in now so it carries on here. Otherwise copies nothing yet.
      */
@@ -112,7 +146,13 @@ public final class TimerAlarms {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (ACTION_TIMERS_DUE.equals(intent.getAction())) {
-                deliverDue(context);
+                // Kept alive (up to 10 seconds) only while the voice, if on, says the names.
+                PendingResult result = goAsync();
+                deliverAndAnnounce(context, () -> {
+                    if (result != null) {
+                        result.finish();
+                    }
+                });
             }
         }
     }
@@ -120,6 +160,7 @@ public final class TimerAlarms {
     @VisibleForTesting
     static void resetForTests(Context context) {
         screenVisible = false;
+        TimerVoice.resetForTests();
         AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
         am.cancel(pendingIntent(context));
     }

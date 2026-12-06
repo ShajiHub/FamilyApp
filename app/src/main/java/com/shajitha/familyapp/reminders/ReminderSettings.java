@@ -16,6 +16,7 @@ public final class ReminderSettings {
     static final String KEY_LOCK_DETAILS = "lock_screen_details";
     static final String KEY_TIMER_ALERTS = "timer_alerts";
     static final String KEY_TIMER_SOUND = "timer_sound";
+    static final String KEY_TIMER_VOICE = "timer_voice";
     static final String KEY_REMINDER_SOUND = "reminder_sound";
     static final String KEY_QUIET_AREAS = "quiet_areas";
     public static final String DEFAULT_ALERT_TIME = "09:00";
@@ -107,6 +108,15 @@ public final class ReminderSettings {
 
     public static void setTimerSound(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_TIMER_SOUND, on).apply();
+    }
+
+    /** Say the timer's name aloud when it finishes (off by default; only the family turns it on). */
+    public static boolean timerVoice(Context context) {
+        return prefs(context).getBoolean(KEY_TIMER_VOICE, false);
+    }
+
+    public static void setTimerVoice(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_TIMER_VOICE, on).apply();
     }
 
     /** Gentle chime with reminder notifications (on by default; off = silent notifications). */

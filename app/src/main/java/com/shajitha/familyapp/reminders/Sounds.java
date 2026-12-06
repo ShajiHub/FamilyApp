@@ -12,6 +12,10 @@ import androidx.annotation.NonNull;
 /** FamilyApp's gentle chime (res/raw/gentle_chime.wav, made for FamilyApp, no licence needed). */
 public final class Sounds {
 
+    /** How many times the chime was started (for tests). */
+    @androidx.annotation.VisibleForTesting
+    public static int chimesForTests;
+
     private Sounds() {
     }
 
@@ -21,18 +25,11 @@ public final class Sounds {
     }
 
     /**
-     * The chime when a timer finishes on screen, only if the phone's sound settings allow it: not in
-     * Silent or Vibrate, and during Do Not Disturb only if the family's Do Not Disturb settings let
-     * alarms through (as Android does for the timer notification). Never overrides them.
+     * Whether a timer may make a sound now (the chime, or the voice): not in Silent or Vibrate, and
+     * during Do Not Disturb only if the family's Do Not Disturb settings let alarms through (as Android
+     * does for the timer notification). Never overrides them.
      */
-    public static void playTimerChime(@NonNull Context context) {
-        if (soundAllowed(context)) {
-            playChime(context);
-        }
-    }
-
-    /** Whether the phone is set to make sounds now (ringer on, Do Not Disturb off). */
-    static boolean soundAllowed(@NonNull Context context) {
+    public static boolean soundAllowed(@NonNull Context context) {
         android.media.AudioManager audio = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio != null && audio.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) {
             return false;
@@ -63,6 +60,7 @@ public final class Sounds {
      * sound volume, so Silent and Do Not Disturb apply as for any notification. Never throws.
      */
     public static void playChime(@NonNull Context context) {
+        chimesForTests++;
         try {
             MediaPlayer player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()

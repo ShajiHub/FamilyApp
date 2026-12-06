@@ -444,6 +444,39 @@ public class TimerScreenTest {
         }
     }
 
+    @Test
+    public void withTheVoiceOnATimerFinishingOnScreenIsSaidOnceAndTheOthersCarryOn() {
+        alertsHintAlreadySeen();
+        ReminderSettings.setTimerVoice(context, true);
+        org.robolectric.shadows.ShadowTextToSpeech.reset();
+        org.robolectric.shadows.ShadowTextToSpeech.addVoice(new android.speech.tts.Voice("en-us-local",
+                java.util.Locale.US, android.speech.tts.Voice.QUALITY_HIGH, android.speech.tts.Voice.LATENCY_NORMAL,
+                false, new java.util.HashSet<>()));
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                newTimer(a, "Eggs", 10, R.id.routineStartOnce);
+                newTimer(a, "Cooking", 20, R.id.routineStartOnce);
+                idle(0);
+                Timers.start(a, "Toast", 3, null);
+                a.render();
+                idle(4_000); // Toast finishes on screen
+                android.speech.tts.TextToSpeech tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance();
+                assertNotNull("the voice was started", tts);
+                shadowOf(tts).getOnInitListener().onInit(android.speech.tts.TextToSpeech.SUCCESS);
+                idle(3_000);
+                assertEquals(java.util.Collections.singletonList("Toast timer has finished."),
+                        shadowOf(tts).getSpokenTextList());
+                assertTrue("released once said", shadowOf(tts).isShutdown());
+                assertEquals(a.getString(R.string.timer_state_finished), detail(a, "Toast"));
+                assertEquals(a.getString(R.string.timer_state_running), detail(a, "Cooking"));
+                idle(5_000);
+                assertEquals("said only once", 1, shadowOf(tts).getSpokenTextList().size());
+            });
+        }
+        org.robolectric.shadows.ShadowTextToSpeech.reset();
+    }
+
     // ---------- Start once ----------
 
     /** Everything about My Routines that must not change: order, names, lengths and who they're for. */

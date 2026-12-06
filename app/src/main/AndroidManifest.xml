@@ -12,8 +12,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
 
-    <!-- Lets the app find a calendar app on Android 11+ ("Add to phone calendar"). -->
+    <!-- Lets the app find a calendar app on Android 11+ ("Add to phone calendar"), and the phone's own
+         Text-to-Speech for the optional timer voice (not a permission). -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.INSERT" />
             <data android:mimeType="vnd.android.cursor.dir/event" />

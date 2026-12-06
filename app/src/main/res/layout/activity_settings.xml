@@ -191,6 +191,18 @@
                     layout="@layout/item_setting_switch" />
 
                 <include
+                    android:id="@+id/settingTimerVoice"
+                    layout="@layout/item_setting_switch" />
+
+                <Button
+                    android:id="@+id/previewVoice"
+                    style="@style/Widget.FamilyApp.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_preview_voice"
+                    app:icon="@drawable/ic_play_arrow" />
+
+                <include
                     android:id="@+id/settingReminderSound"
                     layout="@layout/item_setting_switch" />
 

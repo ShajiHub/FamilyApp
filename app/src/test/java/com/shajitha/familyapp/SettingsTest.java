@@ -37,6 +37,7 @@ public class SettingsTest {
     @After
     public void tearDown() {
         AppDatabase.resetForTests();
+        com.shajitha.familyapp.timer.TimerVoice.resetForTests(); // "Hear the voice" was tried
     }
 
     private static MaterialSwitch sw(SettingsActivity a, int row) {
@@ -54,6 +55,25 @@ public class SettingsTest {
                 assertFalse(sw(a, R.id.settingAlerts).isChecked());
                 assertFalse(sw(a, R.id.settingLockDetails).isChecked());
                 assertFalse(sw(a, R.id.settingTimerAlerts).isChecked());
+                assertFalse("the timer voice is off by default", sw(a, R.id.settingTimerVoice).isChecked());
+                assertTrue("the chime stays on by default", sw(a, R.id.settingTimerSound).isChecked());
+            });
+        }
+        assertFalse(ReminderSettings.timerVoice(app));
+    }
+
+    @Test
+    public void theTimerVoiceIsOnlySwitchedOnByTheFamily() {
+        Application app = ApplicationProvider.getApplicationContext();
+        try (ActivityScenario<SettingsActivity> s = ActivityScenario.launch(SettingsActivity.class)) {
+            s.onActivity(a -> {
+                a.findViewById(R.id.previewVoice).performClick(); // trying it doesn't switch it on
+                assertFalse(ReminderSettings.timerVoice(app));
+                a.findViewById(R.id.settingTimerVoice).performClick();
+                assertTrue(ReminderSettings.timerVoice(app));
+                assertTrue("the chime is kept", ReminderSettings.timerSound(app));
+                sw(a, R.id.settingTimerVoice).setChecked(false);
+                assertFalse(ReminderSettings.timerVoice(app));
             });
         }
     }

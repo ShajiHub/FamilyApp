@@ -437,6 +437,20 @@
     <string name="settings_sounds">Sounds</string>
     <string name="settings_timer_sound">Timer chime</string>
     <string name="settings_timer_sound_summary">A gentle chime when a timer finishes</string>
+    <string name="settings_timer_voice">Say the timer\'s name</string>
+    <string name="settings_timer_voice_summary">When a timer finishes, your phone says its name aloud using a voice already on the phone, without the internet. Not in Silent or Do Not Disturb. Most reliable while the Timer is open.</string>
+    <string name="settings_preview_voice">Hear the voice</string>
+    <string name="settings_voice_unavailable">No offline English voice is installed on this phone, so the gentle chime is used instead. You can add one in the phone\'s Settings under Text-to-speech.</string>
+    <string name="timer_voice_and">and</string>
+    <string name="timer_voice_example">Brush teeth</string>
+    <plurals name="timer_voice_finished">
+        <item quantity="one">%2$s timer has finished.</item>
+        <item quantity="other">%1$d timers have finished: %2$s.</item>
+    </plurals>
+    <plurals name="timer_voice_finished_private">
+        <item quantity="one">A FamilyApp timer has finished.</item>
+        <item quantity="other">%1$d FamilyApp timers have finished.</item>
+    </plurals>
     <string name="settings_reminder_sound">Reminder chime</string>
     <string name="settings_reminder_sound_summary">Off: reminders arrive quietly</string>
     <string name="settings_preview_chime">Play the chime</string>

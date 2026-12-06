@@ -28,7 +28,6 @@ import com.google.android.material.textfield.TextInputLayout;
 import com.shajitha.familyapp.data.AppDatabase;
 import com.shajitha.familyapp.data.FamilyMember;
 import com.shajitha.familyapp.reminders.ReminderSettings;
-import com.shajitha.familyapp.reminders.Sounds;
 import com.shajitha.familyapp.timer.TimerAlarms;
 import com.shajitha.familyapp.timer.TimerNotifications;
 import com.shajitha.familyapp.timer.TimerStore;
@@ -252,7 +251,7 @@ public class FamAppTimer extends BaseActivity {
         progress.setProgress(t.totalMillis > 0 ? (int) (1000 * left / t.totalMillis) : 0);
     }
 
-    /** Every second while a timer runs: updates the times; chimes when one finishes. */
+    /** Every second while a timer runs: updates the times; chimes (and speaks, if on) when one finishes. */
     private void tick() {
         List<Timer> timers = TimerStore.timers(this);
         boolean due = false;
@@ -268,9 +267,7 @@ public class FamAppTimer extends BaseActivity {
             }
         }
         if (due) {
-            if (!TimerAlarms.deliverDue(this).isEmpty() && ReminderSettings.timerSound(this)) {
-                Sounds.playTimerChime(this);
-            }
+            TimerAlarms.deliverAndAnnounce(this, null); // the chime, and the names aloud if switched on
             render();
             return;
         }
