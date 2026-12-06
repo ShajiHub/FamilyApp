@@ -343,54 +343,41 @@ public class ReminderSchedulingTest {
     }
 
     @Test
-    public void timerAlarmOnlyWhenTurnedOnAndRestoredAfterRestart() {
+    public void aTimerRunningDuringTheUpdateIsTakenOverOnceAndTheOldAlarmIsCancelled() {
         long end = System.currentTimeMillis() + 15 * 60_000L;
-        TimerAlarm.schedule(context, end);
-        assertNull("off by default", alarms().getNextScheduledAlarm());
-
+        saveTimer(true, end);
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        am.set(AlarmManager.RTC_WAKEUP, end, TimerAlarm.legacyPendingIntent(context)); // left by the older version
         ReminderSettings.setTimerAlerts(context, true);
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
-        TimerAlarm.schedule(context, end);
-        ShadowAlarmManager.ScheduledAlarm alarm = alarms().peekNextScheduledAlarm();
-        assertNotNull(alarm);
-        assertEquals(end, alarm.getTriggerAtMs());
-        assertTrue(TimerAlarm.canBeExact(context));
 
-        // Without "Alarms & reminders" an approximate alarm is still set.
-        ShadowAlarmManager.setCanScheduleExactAlarms(false);
-        assertFalse(TimerAlarm.canBeExact(context));
-        TimerAlarm.cancel(context);
-        assertNull(alarms().getNextScheduledAlarm());
-        TimerAlarm.schedule(context, end);
-        assertEquals(end, alarms().getNextScheduledAlarm().getTriggerAtMs());
-
-        // After a phone restart the alarm is set again for a running timer.
-        TimerAlarm.cancel(context);
-        saveTimer(true, end);
+        new BootReceiver().onReceive(context, new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+        List<com.shajitha.familyapp.timer.TimerStore.Timer> timers = com.shajitha.familyapp.timer.TimerStore.timers(context);
+        assertEquals(1, timers.size());
+        assertEquals("Clean Up", timers.get(0).name);
+        assertEquals(com.shajitha.familyapp.timer.TimerStore.State.RUNNING, timers.get(0).state);
+        assertEquals("only the new timer alarm; the older one is cancelled", 1, alarms().getScheduledAlarms().size());
+        assertEquals(AlarmManager.ELAPSED_REALTIME_WAKEUP, alarms().peekNextScheduledAlarm().getType());
+        // Restarting again copies nothing twice.
         new BootReceiver().onReceive(context, new Intent(Intent.ACTION_BOOT_COMPLETED));
-        assertEquals(end, alarms().getNextScheduledAlarm().getTriggerAtMs());
+        assertEquals(1, com.shajitha.familyapp.timer.TimerStore.timers(context).size());
         // Anything other than the restart message is ignored.
-        TimerAlarm.cancel(context);
         new BootReceiver().onReceive(context, new Intent("evil.ACTION"));
-        assertNull(alarms().getNextScheduledAlarm());
+        assertEquals(1, alarms().getScheduledAlarms().size());
     }
 
     @Test
-    public void timerFinishedNotification() {
+    public void theOlderTimersAlarmGoingOffAfterTheUpdateNotifiesOnce() {
         ReminderSettings.setTimerAlerts(context, true);
         saveTimer(true, System.currentTimeMillis() - 1000);
-        TimerAlarm.TimerState.screenVisible = true;
-        new TimerAlarm.Receiver().onReceive(context, new Intent(TimerAlarm.Receiver.ACTION_TIMER_DONE));
-        assertTrue("the Timer screen rings itself", shown().isEmpty());
-        TimerAlarm.TimerState.screenVisible = false;
         new TimerAlarm.Receiver().onReceive(context, new Intent(TimerAlarm.Receiver.ACTION_TIMER_DONE));
         assertEquals(1, shown().size());
-        assertEquals("Clean Up", shown().get(0).extras.getString(NotificationCompat.EXTRA_TEXT));
-        // A paused or reset timer doesn't notify.
-        ((NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll();
-        saveTimer(false, System.currentTimeMillis() - 1000);
+        assertEquals("Time's up: Clean Up", shown().get(0).extras.getString(NotificationCompat.EXTRA_TITLE));
         new TimerAlarm.Receiver().onReceive(context, new Intent(TimerAlarm.Receiver.ACTION_TIMER_DONE));
-        assertTrue(shown().isEmpty());
+        new TimerAlarm.Receiver().onReceive(context, new Intent("evil.ACTION"));
+        assertEquals("never twice", 1, shown().size());
+        assertEquals(com.shajitha.familyapp.timer.TimerStore.State.FINISHED,
+                com.shajitha.familyapp.timer.TimerStore.timers(context).get(0).state);
     }
 
     @Test
@@ -422,10 +409,21 @@ public class ReminderSchedulingTest {
         ReminderSettings.setReminderSound(context, false);
         assertEquals(Notifications.CHANNEL_REMINDERS_QUIET, Notifications.buildReminder(context, r, null, now).build().getChannelId());
 
-        ReminderSettings.setTimerAlerts(context, true);
         ReminderSettings.setTimerSound(context, false);
-        Notifications.showTimerFinished(context, "Clean Up");
-        assertEquals(Notifications.CHANNEL_TIMER_QUIET, shown().get(0).getChannelId());
+        assertEquals(Notifications.CHANNEL_TIMER_QUIET, Notifications.timerChannel(context));
+        ReminderSettings.setTimerSound(context, true);
+        assertEquals(Notifications.CHANNEL_TIMER, Notifications.timerChannel(context));
+    }
+
+    @Test
+    public void theTimerChannelFollowsSilentAndDoNotDisturbLikeAnyNotification() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        nm.createNotificationChannel(new android.app.NotificationChannel("timer_gentle", "old", NotificationManager.IMPORTANCE_HIGH));
+        Notifications.ensureChannels(context);
+        assertNull("the older alarm-volume timer channel is replaced", nm.getNotificationChannel("timer_gentle"));
+        android.media.AudioAttributes audio = nm.getNotificationChannel(Notifications.CHANNEL_TIMER).getAudioAttributes();
+        assertEquals("notification volume: Silent and Vibrate apply", android.media.AudioAttributes.USAGE_NOTIFICATION, audio.getUsage());
+        assertFalse("never bypasses Do Not Disturb", nm.getNotificationChannel(Notifications.CHANNEL_TIMER).canBypassDnd());
     }
 
     @Test

@@ -35,11 +35,14 @@ public final class Notifications {
     // Channels with the gentle chime, and quiet ones for when sounds are turned off in Settings.
     public static final String CHANNEL_REMINDERS = "reminders_gentle";
     public static final String CHANNEL_REMINDERS_QUIET = "reminders_quiet";
-    public static final String CHANNEL_TIMER = "timer_gentle";
-    public static final String CHANNEL_TIMER_QUIET = "timer_quiet";
-    /** Phase 2 channels (default sound), replaced by the gentle ones above. */
-    private static final String[] OLD_CHANNELS = {"reminders", "timer"};
-    static final int TIMER_NOTIFICATION_ID = 1;
+    /** Timer finished: notification sound (Silent, Vibrate and Do Not Disturb apply). */
+    public static final String CHANNEL_TIMER = "timer_finished";
+    public static final String CHANNEL_TIMER_QUIET = "timer_finished_quiet";
+    /**
+     * Older channels: Phase 2's (default sound), and the first timer channels, whose alarm-volume
+     * sound could play in Silent mode. Android keeps a channel's sound for good, so they are replaced.
+     */
+    private static final String[] OLD_CHANNELS = {"reminders", "timer", "timer_gentle", "timer_quiet"};
     private static final int REMINDER_ID_BASE = 10_000;
 
     private Notifications() {
@@ -58,9 +61,6 @@ public final class Notifications {
         android.media.AudioAttributes notificationAudio = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        android.media.AudioAttributes alarmAudio = new android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
-                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
         NotificationChannel reminders = new NotificationChannel(CHANNEL_REMINDERS,
                 context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_DEFAULT);
@@ -77,7 +77,7 @@ public final class Notifications {
         NotificationChannel timer = new NotificationChannel(CHANNEL_TIMER,
                 context.getString(R.string.channel_timer), NotificationManager.IMPORTANCE_HIGH);
         timer.setDescription(context.getString(R.string.channel_timer_description));
-        timer.setSound(chime, alarmAudio);
+        timer.setSound(chime, notificationAudio);
 
         NotificationChannel timerQuiet = new NotificationChannel(CHANNEL_TIMER_QUIET,
                 context.getString(R.string.channel_timer_quiet), NotificationManager.IMPORTANCE_DEFAULT);
@@ -293,32 +293,6 @@ public final class Notifications {
             if (summary && !children) {
                 nm.cancel(SUMMARY_ID);
             }
-        }
-    }
-
-    /** "Time's up" when the Timer finishes while FamilyApp is closed. */
-    public static boolean showTimerFinished(@NonNull Context context, @NonNull String routine) {
-        if (!ReminderSettings.timerAlerts(context) || !allowed(context)) {
-            return false;
-        }
-        ensureChannels(context);
-        Intent open = new Intent(context, com.shajitha.familyapp.FamAppTimer.class)
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent openTimer = PendingIntent.getActivity(context, 1, open,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        NotificationCompat.Builder b = new NotificationCompat.Builder(context, timerChannel(context))
-                .setSmallIcon(R.drawable.ic_timer)
-                .setContentTitle(context.getString(R.string.timer_time_up))
-                .setContentText(routine)
-                .setCategory(NotificationCompat.CATEGORY_ALARM)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(openTimer)
-                .setAutoCancel(true);
-        try {
-            NotificationManagerCompat.from(context).notify(TIMER_NOTIFICATION_ID, b.build());
-            return true;
-        } catch (SecurityException e) {
-            return false;
         }
     }
 

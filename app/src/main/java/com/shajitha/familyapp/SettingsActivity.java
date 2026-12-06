@@ -173,20 +173,9 @@ public class SettingsActivity extends BaseActivity {
             rescheduleReminders(); // off: the alarm is cancelled, so the phone isn't woken for nothing
         } else if (sw == timerAlerts) {
             ReminderSettings.setTimerAlerts(this, on);
-            TimerAlarm.TimerState state = timerState();
-            if (on && state.running) {
-                TimerAlarm.schedule(this, state.endMillis);
-            } else if (!on) {
-                TimerAlarm.cancel(this);
-            }
-            // Several timers: set or cancel their one alarm to match (never turns alerts on).
+            // Set or cancel the timers' one alarm to match (only ever changed here, by the family).
             com.shajitha.familyapp.timer.TimerAlarms.update(this);
         }
-    }
-
-    private TimerAlarm.TimerState timerState() {
-        // Read through the receiver's helper so both agree on what the Timer saved.
-        return com.shajitha.familyapp.reminders.TimerStates.read(this);
     }
 
     private void rescheduleReminders() {

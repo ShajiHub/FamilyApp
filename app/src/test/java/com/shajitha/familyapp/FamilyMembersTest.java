@@ -135,6 +135,11 @@ public class FamilyMembersTest {
         r.memberId = miaId;
         dao.insert(r);
 
+        android.content.Context context = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        com.shajitha.familyapp.timer.TimerStore.resetForTests(context);
+        long pianoId = com.shajitha.familyapp.timer.TimerStore.addRoutine(context, "Piano practice", 1200, miaId).id;
+        com.shajitha.familyapp.timer.TimerStore.start(context, "Bath", 600, miaId);
+
         try (ActivityScenario<FamilyMembersActivity> scenario = ActivityScenario.launch(FamilyMembersActivity.class)) {
             scenario.onActivity(a -> {
                 RecyclerView rv = a.findViewById(R.id.membersList);
@@ -155,6 +160,17 @@ public class FamilyMembersTest {
         assertNull(dao.allEventsNow().get(0).memberId);
         assertEquals(1, dao.allRemindersNow().size());
         assertNull(dao.allRemindersNow().get(0).memberId);
+        // Her timer routine and running timer stay, now for Everyone.
+        com.shajitha.familyapp.timer.TimerStore.Routine piano = null;
+        for (com.shajitha.familyapp.timer.TimerStore.Routine each : com.shajitha.familyapp.timer.TimerStore.routines(context)) {
+            if (each.id == pianoId) {
+                piano = each;
+            }
+        }
+        assertEquals("Piano practice", piano.name);
+        assertNull(piano.memberId);
+        assertNull(com.shajitha.familyapp.timer.TimerStore.timers(context).get(0).memberId);
+        com.shajitha.familyapp.timer.TimerStore.resetForTests(context);
     }
 
     @Test

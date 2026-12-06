@@ -42,6 +42,20 @@ public class ScreenshotTest {
 
     /** A little family data, so screens are shown in use. */
     static void addSampleData() {
+        // Timers: one running (for a family member), one paused and one finished.
+        android.content.Context app = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+        com.shajitha.familyapp.timer.TimerStore.resetForTests(app);
+        com.shajitha.familyapp.timer.SimulatedClock.use();
+        com.shajitha.familyapp.data.FamilyMember mia = new com.shajitha.familyapp.data.FamilyMember();
+        mia.name = "Mia";
+        mia.avatar = "👧";
+        long miaId = com.shajitha.familyapp.data.AppDatabase.get(app).dao().insert(mia);
+        com.shajitha.familyapp.timer.Timers.start(app, "Brush teeth", 2, null);
+        com.shajitha.familyapp.timer.Timers.start(app, "Piano practice", 20 * 60, miaId);
+        long bath = com.shajitha.familyapp.timer.Timers.start(app, "Bath", 15 * 60, null).id;
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        com.shajitha.familyapp.timer.Timers.pause(app, bath);
+        com.shajitha.familyapp.timer.TimerAlarms.deliverDue(app);
         android.content.Context c = androidx.test.core.app.ApplicationProvider.getApplicationContext();
         com.shajitha.familyapp.data.FamilyDao dao = com.shajitha.familyapp.data.AppDatabase.get(c).dao();
         String[] tasks = {"Pack school bags", "Water the plants", "Call grandma"};

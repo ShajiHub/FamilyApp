@@ -57,8 +57,9 @@ public class ScreensTest {
 
     @Before
     public void setUp() {
-        // The timer follows the simulated phone's clock, which the tests fast-forward.
-        FamAppTimer.clock = android.os.SystemClock::elapsedRealtime;
+        // Timers follow the simulated phone's clock, which the tests fast-forward.
+        com.shajitha.familyapp.timer.TimerStore.resetForTests(ApplicationProvider.getApplicationContext());
+        com.shajitha.familyapp.timer.SimulatedClock.use();
         AppDatabase.useDirectExecutorsForTests();
         AppDatabase.resetForTests();
     }
@@ -229,12 +230,7 @@ public class ScreensTest {
             });
         }
         // A running timer shows on Home.
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.getready).performClick();
-                a.findViewById(R.id.startstoptimer).performClick();
-            });
-        }
+        com.shajitha.familyapp.timer.Timers.start(ApplicationProvider.getApplicationContext(), "Get Ready", 15 * 60, null);
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(a -> {
                 idle(1_000);
@@ -256,109 +252,7 @@ public class ScreensTest {
         }
     }
 
-    // ---------- Timer ----------
-
-    @Test
-    public void timerPauseAndResetBeforeStartingDoNotCrash() {
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.resettimer).performClick();
-                a.findViewById(R.id.startstoptimer).performClick(); // nothing chosen: shows a hint
-                assertEquals("00:00:00", text(a, R.id.timer1));
-                assertEquals(a.getString(R.string.timer_start), text(a, R.id.startstoptimer));
-            });
-        }
-    }
-
-    @Test
-    public void timerStartPauseResumeResetAndRotation() {
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.getready).performClick();
-                assertEquals("00:15:00", text(a, R.id.timer1));
-                a.findViewById(R.id.startstoptimer).performClick();
-                assertEquals(a.getString(R.string.timer_pause), text(a, R.id.startstoptimer));
-                idle(2_100);
-                assertEquals("00:14:58", text(a, R.id.timer1));
-            });
-            scenario.recreate(); // rotate the phone
-            scenario.onActivity(a -> {
-                idle(1_000);
-                assertEquals("still counting after rotation", "00:14:57", text(a, R.id.timer1));
-                a.findViewById(R.id.startstoptimer).performClick(); // pause
-                idle(5_000);
-                assertEquals("00:14:57", text(a, R.id.timer1));
-                assertEquals(a.getString(R.string.timer_resume), text(a, R.id.startstoptimer));
-                a.findViewById(R.id.startstoptimer).performClick(); // resume
-                idle(1_000);
-                assertEquals("00:14:56", text(a, R.id.timer1));
-                a.findViewById(R.id.resettimer).performClick();
-                assertEquals("00:00:00", text(a, R.id.timer1));
-            });
-        }
-    }
-
-    @Test
-    public void timerKeepsRunningWhenTheAppIsClosedAndFinishesWhileClosed() {
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.cleanup).performClick();
-                a.findViewById(R.id.startstoptimer).performClick();
-            });
-        }
-        idle(60_000); // app closed for a minute
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                idle(100);
-                assertEquals("00:29:00", text(a, R.id.timer1));
-                assertEquals(a.getString(R.string.timer_clean_up), text(a, R.id.timertext));
-            });
-        }
-        idle(30 * 60_000); // closed until after it finished
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                assertEquals(a.getString(R.string.timer_time_up), text(a, R.id.timertext));
-                assertEquals("00:00:00", text(a, R.id.timer1));
-            });
-        }
-    }
-
-    @Test
-    public void timerShowsTimeUp() {
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.cleanup).performClick();
-                a.findViewById(R.id.startstoptimer).performClick();
-                idle(31 * 60 * 1000);
-                assertEquals(a.getString(R.string.timer_time_up), text(a, R.id.timertext));
-                assertEquals("00:00:00", text(a, R.id.timer1));
-            });
-        }
-    }
-
-    @Test
-    public void timerTimesCanBeEditedAndAreSaved() {
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> {
-                a.findViewById(R.id.getready).performClick();
-                a.findViewById(R.id.editTimes).performClick();
-                AlertDialog d = dialog();
-                ((EditText) d.findViewById(R.id.minutesGetReady)).setText("0"); // not allowed
-                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-                assertTrue("invalid value keeps the dialog open", d.isShowing());
-                ((EditText) d.findViewById(R.id.minutesGetReady)).setText("20");
-                ((EditText) d.findViewById(R.id.minutesCleanUp)).setText("45");
-                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-                idle();
-                assertFalse(d.isShowing());
-                assertEquals("00:20:00", text(a, R.id.timer1));
-                assertEquals("Get Ready · 20 min", text(a, R.id.getready));
-            });
-        }
-        try (ActivityScenario<FamAppTimer> scenario = ActivityScenario.launch(FamAppTimer.class)) {
-            scenario.onActivity(a -> assertEquals("Clean Up · 45 min", text(a, R.id.cleanup)));
-        }
-    }
+    // ---------- Timer: see TimerScreenTest ----------
 
     // ---------- To-do ----------
 

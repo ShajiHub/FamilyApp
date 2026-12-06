@@ -22,12 +22,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             return;
         }
-        // Several timers: their one alarm (nothing happens if they have never been used).
+        // Timers: their one alarm, and a timer from before the update carries on.
         com.shajitha.familyapp.timer.TimerAlarms.afterRestart(context);
-        TimerAlarm.TimerState state = TimerAlarm.TimerState.read(context);
-        if (state.running) {
-            // If it already ended while the phone was off, the alarm fires straight away.
-            TimerAlarm.schedule(context, state.endMillis);
-        }
     }
 }

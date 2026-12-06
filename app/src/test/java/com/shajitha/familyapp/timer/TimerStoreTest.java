@@ -166,9 +166,12 @@ public class TimerStoreTest {
         prefs.edit().putString("state_preset", "clean_up").putLong("state_total", 30 * 60_000L)
                 .putBoolean("state_running", true).putLong("state_end", clock.wall - 60_000L).commit();
         Timer t = TimerStore.timers(context).get(0);
-        assertEquals(State.FINISHED, t.state);
-        assertEquals(clock.wall - 60_000L, t.finishedAt);
-        assertTrue("already finished, not reported again", TimerStore.finishDue(context).isEmpty());
+        assertEquals("finishes through the usual path", 0, t.remainingMillis(context));
+        List<Timer> done = TimerStore.finishDue(context);
+        assertEquals("announced once", 1, done.size());
+        assertEquals(State.FINISHED, done.get(0).state);
+        assertEquals("when it really ended", clock.wall - 60_000L, done.get(0).finishedAt);
+        assertTrue("not reported again", TimerStore.finishDue(context).isEmpty());
     }
 
     // ---------- Damaged or newer data ----------

@@ -718,6 +718,18 @@ public final class TimerStore {
         return r == null ? null : r.substring(0, Math.max(0, r.indexOf('|')));
     }
 
+    /** The family has read the note about a recovery: don't show it again (the kept copies stay). */
+    public static void acknowledgeRecovery(@NonNull Context context) {
+        prefs(context).edit().remove(KEY_RECOVERED).apply();
+    }
+
+    /** Whether the saved timers come from a newer FamilyApp (shown, but not changed). */
+    public static boolean savedByNewerApp(@NonNull Context context) {
+        synchronized (LOCK) {
+            return inUse(context) && load(context).newer;
+        }
+    }
+
     /** Saves, keeping the version before it. Data from a newer FamilyApp is never overwritten. */
     private static void save(Context context, Data d) {
         if (d.newer) {
@@ -809,9 +821,10 @@ public final class TimerStore {
         if (running && end > 0) {
             long left = Math.min(end - now, MAX_SECONDS * 1000L);
             long length = Math.max(total, Math.max(left, 0));
+            // Still running with its original end, even if that has passed: then it finishes through
+            // the usual path (finishDue), so it is announced once, like any other timer.
             Timer t = new Timer(d.newId(), routineId, name, null, length, State.PAUSED, length, 0, -1, 0, 0);
-            return left > 0 ? running(context, t, left)
-                    : t.with(State.FINISHED, 0, 0, -1, 0, end);
+            return t.with(State.RUNNING, 0, clock.elapsedMillis() + (end - now), clock.bootCount(context), end, 0);
         }
         if (timeUp) {
             return new Timer(d.newId(), routineId, name, null, total, State.FINISHED, 0, 0, -1, 0, now);

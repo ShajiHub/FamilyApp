@@ -1,99 +1,69 @@
 package com.shajitha.familyapp;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
+import com.shajitha.familyapp.data.AppDatabase;
+import com.shajitha.familyapp.data.FamilyMember;
+import com.shajitha.familyapp.reminders.ReminderSettings;
+import com.shajitha.familyapp.reminders.Sounds;
+import com.shajitha.familyapp.timer.TimerAlarms;
+import com.shajitha.familyapp.timer.TimerNotifications;
+import com.shajitha.familyapp.timer.TimerStore;
+import com.shajitha.familyapp.timer.TimerStore.Routine;
+import com.shajitha.familyapp.timer.TimerStore.State;
+import com.shajitha.familyapp.timer.TimerStore.Timer;
+import com.shajitha.familyapp.timer.Timers;
 
-import com.shajitha.familyapp.reminders.TimerAlarm;
-
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * Timer for family routines. Routine lengths can be edited, and the timer's state is saved all the
- * time, so it keeps going after rotating the phone or closing and reopening the app.
+ * Timer: several timers at once (Active Timers), and the family's saved timers (My Routines).
+ * Each timer has its own Pause/Resume, Reset and Stop; finished ones stay as "Time's up!" cards
+ * until dismissed. Everything is saved all the time (see {@link TimerStore}), so timers keep going
+ * after rotating the phone or closing FamilyApp.
  */
 public class FamAppTimer extends BaseActivity {
 
-    static final String PREFS = "timer";
-    static final String KEY_GET_READY = "get_ready";
-    static final String KEY_SCREEN_TIME = "screen_time";
-    static final String KEY_CLEAN_UP = "clean_up";
-    private static final int[] DEFAULT_MINUTES = {15, 60, 30};
-    static final int MAX_MINUTES = 600;
-
-    // Saved state
-    private static final String S_PRESET = "state_preset";
-    /** The chosen routine's name, for My Routines (the routine may be renamed or deleted while it runs). */
-    static final String S_PRESET_NAME = "state_preset_name";
-    /** My Routines, saved with the Timer's other settings (a small JSON list; no database). */
-    static final String KEY_ROUTINES = "my_routines";
-    static final String ROUTINE_PREFIX = "routine:";
-    static final int MAX_ROUTINES = 30;
-    static final int MAX_ROUTINE_NAME = 40;
-    private static final String S_TOTAL = "state_total";
-    private static final String S_REMAINING = "state_remaining";
-    private static final String S_RUNNING = "state_running";
-    private static final String S_END = "state_end";
-    private static final String S_TIME_UP = "state_time_up";
-
-    /** Source of the current time in milliseconds. */
-    interface Clock {
-        long now();
-    }
-
-    /** Wall-clock time, so a running timer keeps time while the app is closed. Tests replace it. */
-    @androidx.annotation.VisibleForTesting
-    static Clock clock = System::currentTimeMillis;
-
-    private SharedPreferences prefs;
-    TextView timertxt, timer1;
-    MaterialButton startstop_timer, reset_timer;
-    Button getready, watchmedia, cleanup;
-    private MaterialButtonToggleGroup presetGroup;
-    private CircularProgressIndicator progress;
-
-    /** Which routine is chosen: one of the KEY_ values, "routine:<id>" for My Routines, or null. */
-    private String preset;
-    /** The chosen routine's name (My Routines only). */
-    private String presetName;
-    private long totalMillis = 0;
-    private long remainingMillis = 0;
-    /** When a running timer ends, in wall-clock time (survives the app being closed). */
-    private long endTimeMillis = 0;
-    private boolean isTimerOn = false;
-    private boolean timeUp = false;
+    static final String PREFS = TimerStore.PREFS;
+    /** Set once the "timers ring here" explanation has been shown. */
+    static final String KEY_ALERT_HINT_SHOWN = "alert_hint_shown";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Map<Long, View> cards = new HashMap<>();
+    private List<FamilyMember> members = new ArrayList<>();
+    private boolean resumed;
+
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
-            remainingMillis = endTimeMillis - clock.now();
-            if (remainingMillis <= 0) {
-                remainingMillis = 0;
-                onTimeUp(true);
-                return;
-            }
-            updateTimer();
-            // Wake up exactly when the shown second changes.
-            long untilNextSecond = remainingMillis % 1000;
-            handler.postDelayed(this, untilNextSecond == 0 ? 1000 : untilNextSecond);
+            tick();
         }
     };
 
@@ -101,44 +71,47 @@ public class FamAppTimer extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_fam_app_timer);
-        prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-
-        timertxt = findViewById(R.id.timertext);
-        timer1 = findViewById(R.id.timer1);
-        getready = findViewById(R.id.getready);
-        watchmedia = findViewById(R.id.watchmedia);
-        cleanup = findViewById(R.id.cleanup);
-        startstop_timer = findViewById(R.id.startstoptimer);
-        reset_timer = findViewById(R.id.resettimer);
-        presetGroup = findViewById(R.id.presetGroup);
-        progress = findViewById(R.id.timerProgress);
-
-        startstop_timer.setOnClickListener(v -> {
-            if (isTimerOn) {
-                pauseTimer();
-            } else {
-                startTimer();
-            }
+        findViewById(R.id.newTimer).setOnClickListener(v -> editRoutine(null));
+        findViewById(R.id.dismissFinished).setOnClickListener(v -> {
+            Timers.dismissFinished(this);
+            render();
         });
-        reset_timer.setOnClickListener(v -> resetTimer());
-        findViewById(R.id.editTimes).setOnClickListener(v -> editTimes());
-        findViewById(R.id.addRoutine).setOnClickListener(v -> editRoutine(null));
-        showRoutines();
-
-        updatePresetLabels();
-        restoreState();
+        findViewById(R.id.timerNoticeOk).setOnClickListener(v -> {
+            TimerStore.acknowledgeRecovery(this);
+            showNotice();
+        });
+        AppDatabase.get(this).dao().allMembers().observe(this, list -> {
+            members = list == null ? new ArrayList<>() : list;
+            render();
+        });
+        showNotice();
+        render();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        TimerAlarm.TimerState.screenVisible = true;
+        resumed = true;
+        TimerAlarms.screenVisible = true;
+        // Anything that finished while the screen wasn't showing is marked now (already notified, so no chime).
+        TimerAlarms.deliverDue(this);
+        render();
+        scrollToTimer(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        scrollToTimer(intent);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        TimerAlarm.TimerState.screenVisible = false;
+        resumed = false;
+        TimerAlarms.screenVisible = false;
+        handler.removeCallbacks(ticker);
     }
 
     @Override
@@ -147,20 +120,7 @@ public class FamAppTimer extends BaseActivity {
         handler.removeCallbacks(ticker);
     }
 
-    // ---------- For the Home screen ----------
-
-    /** Whether a timer is counting down right now. */
-    static boolean isRunning(SharedPreferences prefs) {
-        return prefs.getBoolean(S_RUNNING, false) && prefs.getLong(S_END, 0) > clock.now();
-    }
-
-    /** Time left on a running or paused timer, or 0 when no timer is set. */
-    static long remainingMillis(SharedPreferences prefs, long now) {
-        if (prefs.getBoolean(S_RUNNING, false)) {
-            return Math.max(0, prefs.getLong(S_END, 0) - now);
-        }
-        return prefs.getString(S_PRESET, null) == null ? 0 : prefs.getLong(S_REMAINING, 0);
-    }
+    // ---------- Shared with Home ----------
 
     /** 00:12:40 */
     static String format(long millis) {
@@ -169,295 +129,187 @@ public class FamAppTimer extends BaseActivity {
                 totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60);
     }
 
-    // ---------- Settings ----------
-
-    static int minutes(SharedPreferences prefs, String key) {
-        int fallback = KEY_GET_READY.equals(key) ? DEFAULT_MINUTES[0]
-                : KEY_SCREEN_TIME.equals(key) ? DEFAULT_MINUTES[1] : DEFAULT_MINUTES[2];
-        return prefs.getInt("minutes_" + key, fallback);
-    }
-
-    private void updatePresetLabels() {
-        getready.setText(getString(R.string.timer_preset_label, getString(R.string.timer_name_get_ready), minutes(prefs, KEY_GET_READY)));
-        watchmedia.setText(getString(R.string.timer_preset_label, getString(R.string.timer_name_screen_time), minutes(prefs, KEY_SCREEN_TIME)));
-        cleanup.setText(getString(R.string.timer_preset_label, getString(R.string.timer_name_clean_up), minutes(prefs, KEY_CLEAN_UP)));
-    }
-
-    private void editTimes() {
-        View view = LayoutInflater.from(this).inflate(R.layout.dialog_timer_times, null);
-        String[] keys = {KEY_GET_READY, KEY_SCREEN_TIME, KEY_CLEAN_UP};
-        int[] inputs = {R.id.minutesGetReady, R.id.minutesScreenTime, R.id.minutesCleanUp};
-        int[] layouts = {R.id.minutesGetReadyLayout, R.id.minutesScreenTimeLayout, R.id.minutesCleanUpLayout};
-        for (int i = 0; i < keys.length; i++) {
-            ((TextInputEditText) view.findViewById(inputs[i])).setText(String.valueOf(minutes(prefs, keys[i])));
+    /** "1 h 20 min", "45 s", "20 min" */
+    static String duration(Context context, int seconds) {
+        int h = seconds / 3600;
+        int m = (seconds / 60) % 60;
+        int s = seconds % 60;
+        List<String> parts = new ArrayList<>();
+        if (h > 0) {
+            parts.add(context.getString(R.string.timer_duration_h, h));
         }
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.timer_edit_times)
-                .setView(view)
-                .setPositiveButton(R.string.save, null)
-                .setNegativeButton(R.string.cancel, null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            int[] values = new int[keys.length];
-            boolean ok = true;
-            for (int i = 0; i < keys.length; i++) {
-                values[i] = Dialogs.number(view.findViewById(inputs[i]), -1);
-                boolean valid = values[i] >= 1 && values[i] <= MAX_MINUTES;
-                ((TextInputLayout) view.findViewById(layouts[i])).setError(valid ? null : getString(R.string.timer_minutes_error, MAX_MINUTES));
-                ok &= valid;
-            }
-            if (!ok) {
-                return;
-            }
-            SharedPreferences.Editor editor = prefs.edit();
-            for (int i = 0; i < keys.length; i++) {
-                editor.putInt("minutes_" + keys[i], values[i]);
-            }
-            editor.apply();
-            updatePresetLabels();
-            // A chosen routine that hasn't started yet gets its new length straight away.
-            if (preset != null && !preset.startsWith(ROUTINE_PREFIX) && !isTimerOn && remainingMillis == totalMillis) {
-                totalMillis = remainingMillis = minutes(prefs, preset) * 60_000L;
-                updateTimer();
-                saveState();
-            }
-            dialog.dismiss();
-        }));
-        dialog.show();
+        if (m > 0) {
+            parts.add(context.getString(R.string.timer_duration_min, m));
+        }
+        if (s > 0) {
+            parts.add(context.getString(R.string.timer_duration_s, s));
+        }
+        return android.text.TextUtils.join(" ", parts);
     }
 
-    // ---------- Saved state ----------
+    // ---------- Showing ----------
 
-    private void saveState() {
-        prefs.edit()
-                .putString(S_PRESET, preset)
-                .putString(S_PRESET_NAME, presetName)
-                .putLong(S_TOTAL, totalMillis)
-                .putLong(S_REMAINING, remainingMillis)
-                .putBoolean(S_RUNNING, isTimerOn)
-                .putLong(S_END, endTimeMillis)
-                .putBoolean(S_TIME_UP, timeUp)
-                .apply();
+    private void showNotice() {
+        View notice = findViewById(R.id.timerNotice);
+        boolean newer = TimerStore.savedByNewerApp(this); // reads the timers first (any recovery happens here)
+        String recovery = TimerStore.lastRecovery(this);
+        int text = newer ? R.string.timer_newer_data
+                : "previous".equals(recovery) ? R.string.timer_recovered_previous
+                : "empty".equals(recovery) ? R.string.timer_recovered_empty : 0;
+        notice.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
+        if (text != 0) {
+            ((TextView) findViewById(R.id.timerNoticeText)).setText(text);
+            findViewById(R.id.timerNoticeOk).setVisibility(newer ? View.GONE : View.VISIBLE);
+        }
     }
 
-    private void restoreState() {
-        preset = prefs.getString(S_PRESET, null);
-        presetName = prefs.getString(S_PRESET_NAME, null);
-        totalMillis = prefs.getLong(S_TOTAL, 0);
-        remainingMillis = prefs.getLong(S_REMAINING, 0);
-        endTimeMillis = prefs.getLong(S_END, 0);
-        timeUp = prefs.getBoolean(S_TIME_UP, false);
-        boolean running = prefs.getBoolean(S_RUNNING, false);
+    /** Draws both lists from what is saved. */
+    void render() {
+        showActive();
+        showRoutines();
+    }
+
+    private void showActive() {
+        LinearLayout box = findViewById(R.id.activeTimers);
+        box.removeAllViews();
+        cards.clear();
+        List<Timer> timers = TimerStore.timers(this);
+        boolean anyFinished = false;
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (Timer t : timers) {
+            View card = inflater.inflate(R.layout.item_active_timer, box, false);
+            bindCard(card, t);
+            cards.put(t.id, card);
+            box.addView(card);
+            anyFinished |= t.state == State.FINISHED;
+        }
+        findViewById(R.id.activeEmpty).setVisibility(timers.isEmpty() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.dismissFinished).setVisibility(anyFinished ? View.VISIBLE : View.GONE);
+        boolean running = false;
+        for (Timer t : timers) {
+            running |= t.state == State.RUNNING;
+        }
         if (running) {
-            remainingMillis = endTimeMillis - clock.now();
-            if (remainingMillis > 0) {
-                showLabel();
-                startTimer();
-                return;
-            }
-            // It finished while the app was closed.
-            remainingMillis = 0;
-            onTimeUp(false);
-            return;
-        }
-        showLabel();
-        updateTimer();
-        updateButtons();
-    }
-
-    private void showLabel() {
-        if (timeUp) {
-            timertxt.setText(R.string.timer_time_up);
-        } else if (KEY_GET_READY.equals(preset)) {
-            timertxt.setText(R.string.timer_get_ready);
-        } else if (KEY_SCREEN_TIME.equals(preset)) {
-            timertxt.setText(R.string.timer_watch_media);
-        } else if (KEY_CLEAN_UP.equals(preset)) {
-            timertxt.setText(R.string.timer_clean_up);
-        } else if (preset != null && preset.startsWith(ROUTINE_PREFIX) && presetName != null) {
-            timertxt.setText(presetName);
-        } else {
-            timertxt.setText(R.string.timer_choose_routine);
-        }
-    }
-
-    // ---------- Timer ----------
-
-    public void startTimer() {
-        if (remainingMillis <= 0) {
-            Toast.makeText(this, R.string.timer_choose_first, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        handler.removeCallbacks(ticker);
-        // The end time is fixed; the remaining time is always worked out from the clock.
-        endTimeMillis = clock.now() + remainingMillis;
-        isTimerOn = true;
-        timeUp = false;
-        handler.post(ticker);
-        updateButtons();
-        saveState();
-        // Alert when it finishes even if FamilyApp is closed (only if turned on in Settings).
-        TimerAlarm.schedule(this, endTimeMillis);
-    }
-
-    public void pauseTimer() {
-        handler.removeCallbacks(ticker);
-        TimerAlarm.cancel(this);
-        remainingMillis = Math.max(0, endTimeMillis - clock.now());
-        isTimerOn = false;
-        updateTimer();
-        updateButtons();
-        saveState();
-    }
-
-    public void resetTimer() {
-        handler.removeCallbacks(ticker);
-        TimerAlarm.cancel(this);
-        isTimerOn = false;
-        timeUp = false;
-        remainingMillis = 0;
-        totalMillis = 0;
-        preset = null;
-        showLabel();
-        updateTimer();
-        updateButtons();
-        saveState();
-    }
-
-    private void onTimeUp(boolean playSound) {
-        handler.removeCallbacks(ticker);
-        TimerAlarm.cancel(this);
-        isTimerOn = false;
-        timeUp = true;
-        preset = null;
-        totalMillis = 0;
-        showLabel();
-        updateTimer();
-        updateButtons();
-        saveState();
-        if (playSound) {
-            playAlert();
-        }
-    }
-
-    /** The gentle chime, unless sounds are turned off in Settings. */
-    private void playAlert() {
-        if (com.shajitha.familyapp.reminders.ReminderSettings.timerSound(this)) {
-            com.shajitha.familyapp.reminders.Sounds.playChime(this);
-        }
-    }
-
-    public void updateTimer() {
-        // Rounds up, so the display shows 00:00:01 until the very end.
-        timer1.setText(format(remainingMillis));
-        int fraction = totalMillis > 0 ? (int) (1000 * remainingMillis / totalMillis) : 0;
-        progress.setProgress(fraction);
-    }
-
-    /** Highlights the chosen routine, and shows Pause while running and Start/Resume otherwise. */
-    private void updateButtons() {
-        int id = KEY_GET_READY.equals(preset) ? R.id.getready
-                : KEY_SCREEN_TIME.equals(preset) ? R.id.watchmedia
-                : KEY_CLEAN_UP.equals(preset) ? R.id.cleanup : View.NO_ID;
-        if (id == View.NO_ID) {
-            presetGroup.clearChecked();
-        } else {
-            presetGroup.check(id);
-        }
-        if (isTimerOn) {
-            startstop_timer.setText(R.string.timer_pause);
-            startstop_timer.setIconResource(R.drawable.ic_pause);
-        } else {
-            boolean paused = remainingMillis > 0 && remainingMillis < totalMillis;
-            startstop_timer.setText(paused ? R.string.timer_resume : R.string.timer_start);
-            startstop_timer.setIconResource(R.drawable.ic_play_arrow);
-        }
-        reset_timer.setEnabled(remainingMillis > 0 || isTimerOn || totalMillis > 0 || timeUp);
-        if (isTimerOn) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
-    }
-
-    private void choosePreset(String key) {
         handler.removeCallbacks(ticker);
-        TimerAlarm.cancel(this);
-        isTimerOn = false;
-        timeUp = false;
-        preset = key;
-        presetName = null;
-        totalMillis = remainingMillis = minutes(prefs, key) * 60_000L;
-        showLabel();
-        updateTimer();
-        updateButtons();
-        saveState();
-    }
-
-    // ---------- My Routines ----------
-
-    /** One of the family's own routines: a name and a length. */
-    static final class Routine {
-        final long id;
-        final String name;
-        final int minutes;
-
-        Routine(long id, String name, int minutes) {
-            this.id = id;
-            this.name = name;
-            this.minutes = minutes;
+        if (running && resumed) {
+            handler.postDelayed(ticker, untilNextSecond(timers));
         }
     }
 
-    /** The saved routines, in the family's order. A damaged list reads as empty (nothing crashes). */
-    static java.util.List<Routine> loadRoutines(SharedPreferences prefs) {
-        java.util.List<Routine> list = new java.util.ArrayList<>();
-        try {
-            org.json.JSONArray a = new org.json.JSONArray(prefs.getString(KEY_ROUTINES, "[]"));
-            for (int i = 0; i < a.length() && list.size() < MAX_ROUTINES; i++) {
-                org.json.JSONObject o = a.getJSONObject(i);
-                String name = o.optString("name", "").trim();
-                int minutes = o.optInt("minutes", 0);
-                if (!name.isEmpty() && minutes >= 1 && minutes <= MAX_MINUTES) {
-                    list.add(new Routine(o.optLong("id", i + 1), name.length() > MAX_ROUTINE_NAME
-                            ? name.substring(0, MAX_ROUTINE_NAME) : name, minutes));
-                }
+    private void bindCard(View card, Timer t) {
+        long left = t.remainingMillis(this);
+        String state = getString(t.state == State.RUNNING ? R.string.timer_state_running
+                : t.state == State.FINISHED ? R.string.timer_state_finished
+                : t.isPartlyDone() ? R.string.timer_state_paused : R.string.timer_state_ready);
+        FamilyMember m = Members.find(members, t.memberId);
+        ((TextView) card.findViewById(R.id.activeName)).setText(t.name);
+        ((TextView) card.findViewById(R.id.activeDetail)).setText(m == null ? state
+                : getString(R.string.timer_detail_for, Members.label(m), state));
+        updateTime(card, t, left);
+        card.setContentDescription(getString(R.string.timer_card_description, t.name, state, format(left)));
+
+        boolean finished = t.state == State.FINISHED;
+        MaterialCardView c = (MaterialCardView) card;
+        if (finished) {
+            // Easy to spot: highlighted, with a tick and "Time's up!".
+            c.setCardBackgroundColor(com.google.android.material.color.MaterialColors.getColor(c,
+                    com.google.android.material.R.attr.colorPrimaryContainer));
+            ((ImageView) card.findViewById(R.id.activeIcon)).setImageResource(R.drawable.ic_check);
+        }
+        MaterialButton pauseResume = card.findViewById(R.id.activePauseResume);
+        pauseResume.setVisibility(finished ? View.GONE : View.VISIBLE);
+        if (t.state == State.RUNNING) {
+            pauseResume.setText(R.string.timer_pause);
+            pauseResume.setIconResource(R.drawable.ic_pause);
+            pauseResume.setOnClickListener(v -> act(() -> Timers.pause(this, t.id)));
+        } else {
+            pauseResume.setText(t.isPartlyDone() ? R.string.timer_resume : R.string.timer_start);
+            pauseResume.setIconResource(R.drawable.ic_play_arrow);
+            pauseResume.setOnClickListener(v -> act(() -> {
+                Timers.resume(this, t.id);
+                offerAlertsOnce();
+            }));
+        }
+        MaterialButton reset = card.findViewById(R.id.activeReset);
+        reset.setVisibility(t.state == State.PAUSED && !t.isPartlyDone() ? View.GONE : View.VISIBLE);
+        reset.setOnClickListener(v -> act(() -> Timers.reset(this, t.id)));
+        MaterialButton stop = card.findViewById(R.id.activeStop);
+        stop.setText(finished ? R.string.timer_dismiss : R.string.timer_stop);
+        stop.setIconResource(finished ? R.drawable.ic_check : R.drawable.ic_stop);
+        stop.setOnClickListener(v -> act(() -> Timers.remove(this, t.id)));
+        for (MaterialButton b : new MaterialButton[]{pauseResume, reset, stop}) {
+            b.setContentDescription(b.getText() + ", " + t.name);
+        }
+    }
+
+    private void updateTime(View card, Timer t, long left) {
+        ((TextView) card.findViewById(R.id.activeTime)).setText(format(left));
+        LinearProgressIndicator progress = card.findViewById(R.id.activeProgress);
+        progress.setProgress(t.totalMillis > 0 ? (int) (1000 * left / t.totalMillis) : 0);
+    }
+
+    /** Every second while a timer runs: updates the times; chimes when one finishes. */
+    private void tick() {
+        List<Timer> timers = TimerStore.timers(this);
+        boolean due = false;
+        for (Timer t : timers) {
+            if (t.state != State.RUNNING) {
+                continue;
             }
-        } catch (org.json.JSONException e) {
-            // Keep what was readable.
-        }
-        return list;
-    }
-
-    static void saveRoutines(SharedPreferences prefs, java.util.List<Routine> list) {
-        org.json.JSONArray a = new org.json.JSONArray();
-        try {
-            for (Routine r : list) {
-                a.put(new org.json.JSONObject().put("id", r.id).put("name", r.name).put("minutes", r.minutes));
+            long left = t.remainingMillis(this);
+            due |= left <= 0;
+            View card = cards.get(t.id);
+            if (card != null) {
+                updateTime(card, t, left);
             }
-        } catch (org.json.JSONException e) {
-            throw new IllegalStateException(e);
         }
-        prefs.edit().putString(KEY_ROUTINES, a.toString()).apply();
+        if (due) {
+            if (!TimerAlarms.deliverDue(this).isEmpty() && ReminderSettings.timerSound(this)) {
+                Sounds.playTimerChime(this);
+            }
+            render();
+            return;
+        }
+        handler.postDelayed(ticker, untilNextSecond(timers));
     }
 
-    /** Shows My Routines; tapping one starts the Timer with it. */
-    void showRoutines() {
-        android.widget.LinearLayout box = findViewById(R.id.myRoutines);
+    /** Wakes up just when the shown second changes on the soonest running timer. */
+    private long untilNextSecond(List<Timer> timers) {
+        long soonest = Long.MAX_VALUE;
+        for (Timer t : timers) {
+            if (t.state == State.RUNNING) {
+                soonest = Math.min(soonest, t.remainingMillis(this));
+            }
+        }
+        long ms = soonest % 1000;
+        return soonest == Long.MAX_VALUE || ms == 0 ? 1000 : ms;
+    }
+
+    private void showRoutines() {
+        LinearLayout box = findViewById(R.id.myRoutines);
         box.removeAllViews();
-        java.util.List<Routine> routines = loadRoutines(prefs);
+        List<Routine> routines = TimerStore.routines(this);
         findViewById(R.id.myRoutinesEmpty).setVisibility(routines.isEmpty() ? View.VISIBLE : View.GONE);
-        findViewById(R.id.addRoutine).setEnabled(routines.size() < MAX_ROUTINES);
         LayoutInflater inflater = LayoutInflater.from(this);
         for (int i = 0; i < routines.size(); i++) {
             Routine r = routines.get(i);
             int index = i;
             View row = inflater.inflate(R.layout.item_timer_routine, box, false);
             ((TextView) row.findViewById(R.id.routineName)).setText(r.name);
-            String length = getString(R.string.timer_routine_minutes, r.minutes);
+            String length = duration(this, r.seconds);
             ((TextView) row.findViewById(R.id.routineMinutes)).setText(length);
+            FamilyMember m = Members.find(members, r.memberId);
+            TextView who = row.findViewById(R.id.routineMember);
+            who.setVisibility(m == null ? View.GONE : View.VISIBLE);
+            if (m != null) {
+                who.setText(getString(R.string.timer_for, Members.label(m)));
+            }
             row.setContentDescription(getString(R.string.timer_routine_start, r.name, length));
-            row.setOnClickListener(v -> startRoutine(r));
+            row.setOnClickListener(v -> startRoutine(r.id));
             View more = row.findViewById(R.id.routineMore);
             more.setContentDescription(getString(R.string.list_item_more, r.name));
             more.setOnClickListener(v -> routineMenu(more, r, index, routines.size()));
@@ -465,18 +317,62 @@ public class FamAppTimer extends BaseActivity {
         }
     }
 
-    /** Starts the Timer with this routine (sound, pause, resume and reset work as usual). */
-    void startRoutine(Routine r) {
-        handler.removeCallbacks(ticker);
-        TimerAlarm.cancel(this);
-        isTimerOn = false;
-        timeUp = false;
-        preset = ROUTINE_PREFIX + r.id;
-        presetName = r.name;
-        totalMillis = remainingMillis = r.minutes * 60_000L;
-        showLabel();
-        updateTimer();
-        startTimer();
+    private void scrollToTimer(@Nullable Intent intent) {
+        long id = intent == null ? -1 : intent.getLongExtra(TimerNotifications.EXTRA_TIMER_ID, -1);
+        View card = cards.get(id);
+        if (card != null) {
+            card.post(() -> card.requestRectangleOnScreen(new Rect(0, 0, card.getWidth(), card.getHeight()), false));
+        }
+    }
+
+    // ---------- Doing ----------
+
+    private interface Action {
+        void run();
+    }
+
+    /** Runs a change, then redraws. A limit or problem is explained kindly; nothing is lost. */
+    private void act(Action action) {
+        try {
+            action.run();
+        } catch (TimerStore.TimerException e) {
+            explain(e.getMessage());
+        }
+        render();
+    }
+
+    private void explain(String message) {
+        new MaterialAlertDialogBuilder(this)
+                .setMessage(message)
+                .setPositiveButton(R.string.timer_notice_ok, null)
+                .show();
+    }
+
+    /** Starts a timer from one of My Routines. */
+    void startRoutine(long routineId) {
+        act(() -> {
+            Timers.startRoutine(this, routineId);
+            offerAlertsOnce();
+        });
+    }
+
+    /**
+     * The first time a timer starts while "Alert when the timer finishes" is off: a short explanation.
+     * It never turns alerts on; only the family can, in Settings.
+     */
+    private void offerAlertsOnce() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (ReminderSettings.timerAlerts(this) || prefs.getBoolean(KEY_ALERT_HINT_SHOWN, false)) {
+            return;
+        }
+        prefs.edit().putBoolean(KEY_ALERT_HINT_SHOWN, true).apply();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.timer_alerts_hint_title)
+                .setMessage(R.string.timer_alerts_hint_message)
+                .setPositiveButton(R.string.timer_alerts_hint_ok, null)
+                .setNeutralButton(R.string.timer_alerts_hint_settings,
+                        (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
+                .show();
     }
 
     private void routineMenu(View anchor, Routine r, int index, int count) {
@@ -495,10 +391,10 @@ public class FamAppTimer extends BaseActivity {
                     editRoutine(r);
                     break;
                 case 2:
-                    moveRoutine(index, -1);
+                    act(() -> TimerStore.moveRoutine(this, r.id, -1));
                     break;
                 case 3:
-                    moveRoutine(index, 1);
+                    act(() -> TimerStore.moveRoutine(this, r.id, 1));
                     break;
                 default:
                     deleteRoutine(r);
@@ -509,97 +405,80 @@ public class FamAppTimer extends BaseActivity {
         popup.show();
     }
 
-    void moveRoutine(int index, int by) {
-        java.util.List<Routine> list = loadRoutines(prefs);
-        int to = index + by;
-        if (index < 0 || index >= list.size() || to < 0 || to >= list.size()) {
-            return;
-        }
-        java.util.Collections.swap(list, index, to);
-        saveRoutines(prefs, list);
-        showRoutines();
-    }
-
     void deleteRoutine(Routine r) {
-        Dialogs.confirmDelete(this, getString(R.string.timer_delete_routine), r.name, () -> {
-            java.util.List<Routine> list = loadRoutines(prefs);
-            for (int i = 0; i < list.size(); i++) {
-                if (list.get(i).id == r.id) {
-                    list.remove(i);
-                    break;
-                }
-            }
-            saveRoutines(prefs, list);
-            showRoutines(); // a running timer keeps going with its name
-        });
+        // Timers already started from it keep going.
+        Dialogs.confirmDelete(this, getString(R.string.timer_delete_routine), r.name,
+                () -> act(() -> TimerStore.deleteRoutine(this, r.id)));
     }
 
-    /** Add (null) or edit a routine: a name and 1 to 600 minutes. */
-    AlertDialog editRoutine(Routine existing) {
+    /**
+     * New timer (null) or edit one of My Routines: a name, hours/minutes/seconds (1 second to
+     * 23:59:59) and optionally who it's for. Save keeps it in My Routines; Save &amp; start also starts it.
+     */
+    @VisibleForTesting
+    AlertDialog editRoutine(@Nullable Routine existing) {
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_timer_routine, null);
         TextInputLayout nameLayout = view.findViewById(R.id.routineNameLayout);
-        TextInputLayout minutesLayout = view.findViewById(R.id.routineMinutesLayout);
         TextInputEditText name = view.findViewById(R.id.routineNameInput);
+        TextInputEditText hours = view.findViewById(R.id.routineHoursInput);
         TextInputEditText minutes = view.findViewById(R.id.routineMinutesInput);
+        TextInputEditText seconds = view.findViewById(R.id.routineSecondsInput);
+        TextView durationError = view.findViewById(R.id.routineDurationError);
+        MaterialAutoCompleteTextView who = view.findViewById(R.id.routineMemberPicker);
+        int length = existing == null ? 10 * 60 : existing.seconds;
         if (existing != null) {
             name.setText(existing.name);
-            minutes.setText(String.valueOf(existing.minutes));
         }
+        hours.setText(String.valueOf(length / 3600));
+        minutes.setText(String.valueOf((length / 60) % 60));
+        seconds.setText(String.valueOf(length % 60));
+        Members.attachPicker(who, members, existing == null ? null : existing.memberId);
+
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(existing == null ? R.string.timer_add_routine : R.string.timer_edit_routine)
+                .setTitle(existing == null ? R.string.timer_new_title : R.string.timer_edit_routine)
                 .setView(view)
-                .setPositiveButton(R.string.save, null)
+                .setPositiveButton(R.string.timer_save_and_start, null)
+                .setNeutralButton(R.string.timer_save, null)
                 .setNegativeButton(R.string.cancel, null)
                 .create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String text = Dialogs.text(name);
-            int value = Dialogs.number(minutes, -1);
-            nameLayout.setError(text.isEmpty() ? getString(R.string.error_required) : null);
-            boolean validMinutes = value >= 1 && value <= MAX_MINUTES;
-            minutesLayout.setError(validMinutes ? null : getString(R.string.timer_minutes_error, MAX_MINUTES));
-            if (text.isEmpty() || !validMinutes) {
-                return;
-            }
-            String clean = text.length() > MAX_ROUTINE_NAME ? text.substring(0, MAX_ROUTINE_NAME) : text;
-            java.util.List<Routine> list = loadRoutines(prefs);
-            if (existing == null) {
-                long id = 1;
-                for (Routine r : list) {
-                    id = Math.max(id, r.id + 1);
+        dialog.setOnShowListener(d -> {
+            View.OnClickListener save = v -> {
+                boolean start = v == dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                String text = Dialogs.text(name);
+                int h = Dialogs.number(hours, 0);
+                int m = Dialogs.number(minutes, 0);
+                int s = Dialogs.number(seconds, 0);
+                boolean validParts = h >= 0 && h <= 23 && m >= 0 && m <= 59 && s >= 0 && s <= 59;
+                int total = h * 3600 + m * 60 + s;
+                boolean validLength = validParts && total >= TimerStore.MIN_SECONDS && total <= TimerStore.MAX_SECONDS;
+                nameLayout.setError(text.isEmpty() ? getString(R.string.error_required) : null);
+                durationError.setVisibility(validLength ? View.GONE : View.VISIBLE);
+                if (text.isEmpty() || !validLength) {
+                    return;
                 }
-                list.add(new Routine(id, clean, value));
-            } else {
-                for (int i = 0; i < list.size(); i++) {
-                    if (list.get(i).id == existing.id) {
-                        list.set(i, new Routine(existing.id, clean, value));
+                Long member = Members.selected(who);
+                try {
+                    long routineId;
+                    if (existing == null) {
+                        routineId = TimerStore.addRoutine(this, text, total, member).id;
+                    } else {
+                        TimerStore.updateRoutine(this, existing.id, text, total, member);
+                        routineId = existing.id;
                     }
+                    dialog.dismiss();
+                    if (start) {
+                        startRoutine(routineId);
+                    } else {
+                        render();
+                    }
+                } catch (TimerStore.TimerException e) {
+                    explain(e.getMessage()); // e.g. 50 routines already: the dialog stays open, nothing is lost
                 }
-                // Chosen but not started yet: use the new length and name straight away.
-                if ((ROUTINE_PREFIX + existing.id).equals(preset) && !isTimerOn && remainingMillis == totalMillis) {
-                    presetName = clean;
-                    totalMillis = remainingMillis = value * 60_000L;
-                    showLabel();
-                    updateTimer();
-                    saveState();
-                }
-            }
-            saveRoutines(prefs, list);
-            showRoutines();
-            dialog.dismiss();
-        }));
+            };
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save);
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(save);
+        });
         Dialogs.showWithKeyboard(dialog);
         return dialog;
-    }
-
-    public void getready(View v) {
-        choosePreset(KEY_GET_READY);
-    }
-
-    public void watchmedia(View v) {
-        choosePreset(KEY_SCREEN_TIME);
-    }
-
-    public void cleanup(View v) {
-        choosePreset(KEY_CLEAN_UP);
     }
 }

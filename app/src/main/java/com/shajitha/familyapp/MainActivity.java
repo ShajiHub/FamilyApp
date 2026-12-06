@@ -2,7 +2,6 @@ package com.shajitha.familyapp;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
@@ -58,7 +57,7 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void run() {
             showToday();
-            if (FamAppTimer.isRunning(timerPrefs())) {
+            if (timersRunning()) {
                 handler.postDelayed(this, 1000);
             }
         }
@@ -153,8 +152,13 @@ public class MainActivity extends AppCompatActivity {
         AppDatabase.write(() -> Reminders.rescheduleAll(app));
     }
 
-    private SharedPreferences timerPrefs() {
-        return getSharedPreferences(FamAppTimer.PREFS, Context.MODE_PRIVATE);
+    private boolean timersRunning() {
+        for (com.shajitha.familyapp.timer.TimerStore.Timer t : com.shajitha.familyapp.timer.TimerStore.timers(this)) {
+            if (t.state == com.shajitha.familyapp.timer.TimerStore.State.RUNNING) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 2 columns on phones, more on wide screens and in landscape. */
@@ -257,14 +261,46 @@ public class MainActivity extends AppCompatActivity {
         // Lunch
         addRow(R.id.today_lunch, R.drawable.ic_restaurant, todaysMeal == null ? getString(R.string.today_no_lunch)
                 : getString(R.string.today_lunch, todaysMeal.food), MealPlanner.class);
-        // Timer, only while one is running or paused
-        SharedPreferences prefs = timerPrefs();
-        long left = FamAppTimer.remainingMillis(prefs, FamAppTimer.clock.now());
-        if (left > 0) {
-            String time = FamAppTimer.format(left);
-            addRow(R.id.today_timer, R.drawable.ic_timer, FamAppTimer.isRunning(prefs)
-                    ? getString(R.string.today_timer_running, time) : getString(R.string.today_timer_paused, time), FamAppTimer.class);
+        // Timers, only while one is running, paused or finished (not yet dismissed)
+        String timerText = timerLine();
+        if (timerText != null) {
+            addRow(R.id.today_timer, R.drawable.ic_timer, timerText, FamAppTimer.class);
         }
+    }
+
+    /** "Timer running · 00:12:40 left", "2 timers running · next ends in …", paused or finished; null if none. */
+    @androidx.annotation.Nullable
+    private String timerLine() {
+        java.util.List<com.shajitha.familyapp.timer.TimerStore.Timer> timers = com.shajitha.familyapp.timer.TimerStore.timers(this);
+        int running = 0;
+        int finished = 0;
+        long soonest = Long.MAX_VALUE;
+        long paused = -1;
+        for (com.shajitha.familyapp.timer.TimerStore.Timer t : timers) {
+            switch (t.state) {
+                case RUNNING:
+                    running++;
+                    soonest = Math.min(soonest, t.remainingMillis(this));
+                    break;
+                case FINISHED:
+                    finished++;
+                    break;
+                default:
+                    if (paused < 0) {
+                        paused = t.remainingMillis(this);
+                    }
+            }
+        }
+        if (running == 1) {
+            return getString(R.string.today_timer_running, FamAppTimer.format(soonest));
+        } else if (running > 1) {
+            return getResources().getQuantityString(R.plurals.today_timers_running, running, running, FamAppTimer.format(soonest));
+        } else if (finished > 0) {
+            return getResources().getQuantityString(R.plurals.today_timers_finished, finished, finished);
+        } else if (paused > 0) {
+            return getString(R.string.today_timer_paused, FamAppTimer.format(paused));
+        }
+        return null;
     }
 
     private void addRow(@IdRes int id, @DrawableRes int icon, String text, Class<?> screen) {

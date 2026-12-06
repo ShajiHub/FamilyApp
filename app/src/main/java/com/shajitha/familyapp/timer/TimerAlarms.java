@@ -49,6 +49,7 @@ public final class TimerAlarms {
         if (am == null) {
             return;
         }
+        TimerAlarm.cancelLegacy(context); // the older single Timer's alarm is never needed now
         PendingIntent pi = pendingIntent(context);
         long left = ReminderSettings.timerAlerts(context) ? TimerStore.millisUntilNextEnd(context) : -1;
         if (left < 0) {
@@ -86,8 +87,22 @@ public final class TimerAlarms {
         return done;
     }
 
+    /**
+     * If the older single Timer was running, paused or showing "Time Up" (for example FamilyApp was
+     * updated meanwhile), copies it in now so it carries on here. Otherwise copies nothing yet.
+     */
+    public static void takeOverOlderTimer(@NonNull Context context) {
+        android.content.SharedPreferences p = context.getSharedPreferences(TimerStore.PREFS, Context.MODE_PRIVATE);
+        if (!TimerStore.inUse(context) && (p.getBoolean(TimerStore.LEGACY_RUNNING, false)
+                || p.getBoolean(TimerStore.LEGACY_TIME_UP, false) || p.getString(TimerStore.LEGACY_PRESET, null) != null)) {
+            TimerStore.timers(context); // the one-time copy
+        }
+        TimerAlarm.cancelLegacy(context);
+    }
+
     /** After a restart or an app update: moves timers onto the new uptime and sets the alarm again. */
     public static void afterRestart(@NonNull Context context) {
+        takeOverOlderTimer(context);
         TimerStore.followRestart(context);
         deliverDue(context); // one that ended while the phone was off is shown once, now
     }

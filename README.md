@@ -157,9 +157,20 @@ FamilyApp/
 
 In Android Studio, right-click `app/src/test` and choose **Run 'Tests in test'**.
 
+To run the unit tests, Android Lint and the shrunk `releaseCheck` build together, with a clear
+PASS or FAIL for each and the full logs in `build/verify-logs/`:
+
+```bash
+scripts/verify.sh
+```
+
+`scripts/verify.sh lint-compare:<commit>` also lists which lint warnings are new compared with that
+commit, and `scripts/verify.sh "tests:*TimerScreenTest"` runs selected test classes. Only one
+verification runs at a time. It needs bash, git and Python 3 (macOS, Linux, or Git Bash on Windows).
+
 | Test class | What it checks |
 |---|---|
-| `ScreensTest` | Every screen: adding, editing, deleting (with Cancel), data kept after closing and reopening, rotation, landscape, small phone and tablet sizes, the timer's saved state, the meal wheel with 2, 3, 8 and 9 foods |
+| `ScreensTest` | Every screen: adding, editing, deleting (with Cancel), data kept after closing and reopening, rotation, landscape, small phone and tablet sizes, the meal wheel with 2, 3, 8 and 9 foods |
 | `DataStorageTest` | Default lists, copying data from version 1.1 exactly once, user changes never overwritten, data kept after a restart |
 | `ContactTest` | Contact form validation, the email app and the saved draft |
 | `ChecklistsTest` | Checklists, ticks, add/edit/delete through the ⋮ menu, start again, duplicate, archive, restore, delete, templates for a child |
@@ -168,6 +179,7 @@ In Android Studio, right-click `app/src/test` and choose **Run 'Tests in test'**
 | `WhiteboardTest` | Drawing format, undo/redo, damaged files, saving and reopening, rotation, rename, duplicate, delete, Gallery export |
 | `ReminderFormTest`, `ReminderSnoozeTest` | The simple form notifies at exactly the chosen date and time (the Pixel 8 regression), early reminders for renewals, passed times refused, Snooze 10 min up to 3 times, Done/Reschedule independently, older reminders unchanged, deleting test reminders keeps everything else |
 | `ReminderAlarmsTest` | The one reminder alarm: several reminders at the same minute (one grouped notification), different times on one day, independent Done/Tomorrow, restarts, late delivery, time zones, daylight saving, no duplicates |
+| `TimerScreenTest`, `TimerStoreTest`, `TimerAlarmsTest` | Several timers at once with their own Pause/Resume/Reset/Stop, New timer (hours, minutes, seconds), Save and Save & start, finished cards and Dismiss, My Routines (edit, reorder, delete, family members), the older presets copied once with their lengths, the 10-timer and 50-routine limits, damaged-data recovery, the one timer alarm and grouped notifications kept apart from reminders |
 | `SystemBarsTest` | Edge-to-edge: title bar, content and Home clear of the status bar, navigation bar and cutouts |
 | `ReminderSchedulingTest`, `RecurrenceTest`, `DatabaseMigrationTest`, `FamilyMembersTest`, `SettingsTest`, `SecurityTest` | Reminders and notifications, repeat dates, database upgrades and backups, family members, settings, security and privacy |
 | `ScreenshotTest` | Draws every screen to `app/build/screenshots/` in portrait, landscape, dark mode and on a small phone |

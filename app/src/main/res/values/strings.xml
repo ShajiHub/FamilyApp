@@ -96,7 +96,7 @@
     <string name="home_greeting_evening">Good evening!</string>
     <string name="home_schedule_sub">Plans and events for each day</string>
     <string name="home_meals_sub">Spin the wheel for lunch</string>
-    <string name="home_timer_sub">Get ready, screen time, clean up</string>
+    <string name="home_timer_sub">Several timers and your own routines</string>
     <string name="home_todo_sub">Family tasks to tick off</string>
     <string name="home_checklist_sub">Seasons, school, packing and more</string>
     <string name="home_activities_sub">Indoor and outdoor ideas</string>
@@ -138,28 +138,11 @@
     <string name="events_add_to_phone">Also add to phone calendar</string>
 
     <!-- Timer -->
-    <string name="timer_zero">00:00:00</string>
-    <string name="timer_choose_routine">Choose a routine below</string>
-    <string name="timer_routines">Routines</string>
-    <string name="timer_get_ready_button">Get Ready · 15 min</string>
-    <string name="timer_watch_media_button">Screen Time · 60 min</string>
-    <string name="timer_clean_up_button">Clean Up · 30 min</string>
-    <string name="timer_preset_label">%1$s · %2$d min</string>
     <string name="timer_name_get_ready">Get Ready</string>
     <string name="timer_name_screen_time">Screen Time</string>
     <string name="timer_name_clean_up">Clean Up</string>
-    <string name="timer_edit_times">Edit times</string>
-    <string name="timer_minutes_get_ready">Get Ready (minutes)</string>
-    <string name="timer_minutes_screen_time">Screen Time (minutes)</string>
-    <string name="timer_minutes_clean_up">Clean Up (minutes)</string>
-    <string name="timer_minutes_error">Enter 1 to %1$d minutes</string>
     <string name="timer_resume">Resume</string>
     <string name="timer_reset">Reset</string>
-    <string name="timer_choose_first">Choose Get Ready, Screen Time or Clean Up first</string>
-    <string name="timer_get_ready">Get Ready in</string>
-    <string name="timer_watch_media">Watch or play media for</string>
-    <string name="timer_clean_up">Clean up in</string>
-    <string name="timer_time_up">Time Up!!!</string>
     <string name="timer_start">Start</string>
     <string name="timer_pause">Pause</string>
 
@@ -527,13 +510,49 @@
     <string name="idea_roads">Idea: draw cars waiting at the lights, a bus, and people on the crossing.</string>
     <!-- Timer: My Routines -->
     <string name="timer_my_routines">My Routines</string>
-    <string name="timer_my_routines_empty">Save your own timers, such as Reading, Exercise, Drawing or Study. Tap one to start it.</string>
-    <string name="timer_add_routine">Add a routine</string>
+    <string name="timer_my_routines_empty">No saved routines yet. Tap New timer to save one, such as Reading, Exercise or Study.</string>
     <string name="timer_edit_routine">Edit routine</string>
     <string name="timer_routine_name_hint">Name, for example Reading</string>
-    <string name="timer_routine_minutes_hint">Minutes</string>
-    <string name="timer_routine_minutes">%1$d min</string>
     <string name="timer_routine_start">Start %1$s, %2$s</string>
+    <!-- Timer: several timers (Active Timers) -->
+    <string name="timer_active">Active Timers</string>
+    <string name="timer_active_empty">No timers running. Tap one of My Routines to start it, or add a New timer.</string>
+    <string name="timer_new">New timer</string>
+    <string name="timer_new_title">New timer</string>
+    <string name="timer_how_long">How long</string>
+    <string name="timer_hours">Hours</string>
+    <string name="timer_minutes">Minutes</string>
+    <string name="timer_seconds">Seconds</string>
+    <string name="timer_save">Save</string>
+    <string name="timer_save_and_start">Save &amp; start</string>
+    <string name="timer_stop">Stop</string>
+    <string name="timer_dismiss">Dismiss</string>
+    <string name="timer_dismiss_all_finished">Dismiss all finished</string>
+    <string name="timer_state_running">Running</string>
+    <string name="timer_state_paused">Paused</string>
+    <string name="timer_state_ready">Ready to start</string>
+    <string name="timer_state_finished">Time\'s up!</string>
+    <string name="timer_detail_for">For %1$s · %2$s</string>
+    <string name="timer_for">For %1$s</string>
+    <string name="timer_duration_h">%1$d h</string>
+    <string name="timer_duration_min">%1$d min</string>
+    <string name="timer_duration_s">%1$d s</string>
+    <string name="timer_card_description">%1$s, %2$s, %3$s left</string>
+    <string name="timer_notice_ok">OK</string>
+    <string name="timer_recovered_previous">Some timer details on this phone could not be read, so FamilyApp went back to how they were just before your last change. Please check My Routines. The unreadable details are kept safely on this phone.</string>
+    <string name="timer_recovered_empty">Some timer details on this phone could not be read, so My Routines starts empty. Nothing else in FamilyApp is affected, and the unreadable details are kept safely on this phone.</string>
+    <string name="timer_alerts_hint_title">Timers ring here</string>
+    <string name="timer_alerts_hint_message">While FamilyApp is open, a finished timer plays a gentle chime. To also get a notification when FamilyApp is closed, turn on “Alert when the timer finishes” in Settings. It stays off unless you turn it on.</string>
+    <string name="timer_alerts_hint_settings">Open Settings</string>
+    <string name="timer_alerts_hint_ok">OK</string>
+    <plurals name="today_timers_running">
+        <item quantity="one">%1$d timer running · next ends in %2$s</item>
+        <item quantity="other">%1$d timers running · next ends in %2$s</item>
+    </plurals>
+    <plurals name="today_timers_finished">
+        <item quantity="one">%1$d timer finished</item>
+        <item quantity="other">%1$d timers finished</item>
+    </plurals>
     <string name="timer_move_up">Move up</string>
     <string name="timer_move_down">Move down</string>
     <string name="timer_delete_routine">Delete this routine?</string>

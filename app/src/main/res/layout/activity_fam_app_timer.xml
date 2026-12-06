@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Timer: Active Timers, then My Routines (landscape shows them side by side). -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/timerScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
@@ -7,14 +9,8 @@
 
     <LinearLayout style="@style/FamilyApp.ScreenContent">
 
-        <include
-            layout="@layout/timer_dial"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="@dimen/space_s"
-            android:layout_marginBottom="@dimen/space_xl" />
+        <include layout="@layout/timer_active_section" />
 
-        <include layout="@layout/timer_controls" />
+        <include layout="@layout/timer_routines_section" />
     </LinearLayout>
 </ScrollView>

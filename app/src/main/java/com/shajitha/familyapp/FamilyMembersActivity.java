@@ -135,7 +135,11 @@ public class FamilyMembersActivity extends BaseActivity {
     private void confirmDelete(FamilyMember member) {
         Dialogs.confirmDelete(this, getString(R.string.members_delete_title, member.name),
                 getString(R.string.members_delete_message, member.name),
-                () -> AppDatabase.write(() -> dao.deleteMemberKeepingItems(member.id)));
+                () -> {
+                    AppDatabase.write(() -> dao.deleteMemberKeepingItems(member.id));
+                    // Their saved timers and routines stay, for no one in particular.
+                    com.shajitha.familyapp.timer.TimerStore.forgetMember(getApplicationContext(), member.id);
+                });
     }
 
     private static FamilyMember copy(FamilyMember s) {

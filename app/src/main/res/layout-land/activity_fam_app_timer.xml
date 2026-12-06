@@ -1,42 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Timer in landscape: Active Timers on the left, My Routines on the right, each scrolling. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/colorBackground"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="@dimen/screen_padding"
-    android:paddingEnd="@dimen/screen_padding">
+    android:baselineAligned="false"
+    android:orientation="horizontal">
 
-    <FrameLayout
+    <ScrollView
+        android:id="@+id/timerScroll"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1">
 
-        <include
-            layout="@layout/timer_dial"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center" />
-    </FrameLayout>
+        <LinearLayout style="@style/FamilyApp.ScreenContent">
+
+            <include layout="@layout/timer_active_section" />
+        </LinearLayout>
+    </ScrollView>
 
     <ScrollView
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_weight="1">
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="@dimen/space_l"
-            android:paddingBottom="@dimen/space_l">
+        <LinearLayout style="@style/FamilyApp.ScreenContent">
 
-            <include
-                layout="@layout/timer_controls"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_vertical" />
-        </FrameLayout>
+            <include layout="@layout/timer_routines_section" />
+        </LinearLayout>
     </ScrollView>
 </LinearLayout>
