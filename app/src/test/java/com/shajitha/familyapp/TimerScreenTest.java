@@ -7,6 +7,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.Manifest;
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -18,6 +22,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.app.NotificationCompat;
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -48,7 +54,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Step 3: the Timer screen with Active Timers and My Routines, New timer, and family members. */
+/** The Timer screen: Active Timers and My Routines, New timer (Save, Save &amp; start, Start once), and family members. */
 @RunWith(AndroidJUnit4.class)
 public class TimerScreenTest {
 
@@ -331,6 +337,271 @@ public class TimerScreenTest {
             });
         }
         assertEquals(State.FINISHED, TimerStore.timers(context).get(0).state);
+    }
+
+    // ---------- Several timers at once (regression: starting one must never stop another) ----------
+
+    private static View card(FamAppTimer a, String name) {
+        LinearLayout box = a.findViewById(R.id.activeTimers);
+        for (int i = 0; i < box.getChildCount(); i++) {
+            if (text(box.getChildAt(i), R.id.activeName).equals(name)) {
+                return box.getChildAt(i);
+            }
+        }
+        throw new AssertionError("no card for " + name);
+    }
+
+    /** The time left on a card, in seconds. */
+    private static int secondsLeft(FamAppTimer a, String name) {
+        String[] p = text(card(a, name), R.id.activeTime).split(":");
+        return Integer.parseInt(p[0]) * 3600 + Integer.parseInt(p[1]) * 60 + Integer.parseInt(p[2]);
+    }
+
+    private static String detail(FamAppTimer a, String name) {
+        return text(card(a, name), R.id.activeDetail);
+    }
+
+    /** + New timer, filled in, then one of its buttons. */
+    private static void newTimer(FamAppTimer a, String name, int minutes, int button) {
+        a.findViewById(R.id.newTimer).performClick();
+        AlertDialog d = dialog();
+        fill(d, name, 0, minutes, 0);
+        if (button == R.id.routineStartOnce) {
+            d.findViewById(R.id.routineStartOnce).performClick();
+        } else {
+            d.getButton(button).performClick();
+        }
+        idle();
+    }
+
+    private final int[] left = new int[3];
+
+    @Test
+    public void startingAnotherTimerNeverStopsTheOthersEvenAfterLeavingTheScreen() {
+        alertsHintAlreadySeen();
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                String running = a.getString(R.string.timer_state_running);
+                newTimer(a, "Cooking", 20, AlertDialog.BUTTON_POSITIVE); // Save & start
+                idle(10_000);
+                newTimer(a, "Reading", 30, AlertDialog.BUTTON_POSITIVE);
+                assertEquals(2, cards(a));
+                assertEquals("starting Reading does not stop Cooking", running, detail(a, "Cooking"));
+                int cooking = secondsLeft(a, "Cooking");
+                int reading = secondsLeft(a, "Reading");
+                idle(5_000);
+                assertEquals(cooking - 5, secondsLeft(a, "Cooking"));
+                assertEquals(reading - 5, secondsLeft(a, "Reading"));
+
+                newTimer(a, "Laundry", 45, R.id.routineStartOnce); // a third, temporary one
+                assertEquals(3, cards(a));
+                for (String n : new String[]{"Cooking", "Reading", "Laundry"}) {
+                    assertEquals(n + " runs", running, detail(a, n));
+                }
+                cooking = secondsLeft(a, "Cooking");
+                reading = secondsLeft(a, "Reading");
+                int laundry = secondsLeft(a, "Laundry");
+                assertTrue(laundry > 44 * 60 && laundry <= 45 * 60);
+
+                card(a, "Reading").findViewById(R.id.activePauseResume).performClick(); // only Reading
+                idle(3_000);
+                assertEquals(cooking - 3, secondsLeft(a, "Cooking"));
+                assertEquals("only Reading is paused", reading, secondsLeft(a, "Reading"));
+                assertEquals(laundry - 3, secondsLeft(a, "Laundry"));
+
+                routine(a, 3).performClick(); // Cooking again from My Routines: a separate timer
+                idle();
+                assertEquals(4, cards(a));
+                left[0] = secondsLeft(a, "Cooking");
+                left[1] = secondsLeft(a, "Reading");
+                left[2] = secondsLeft(a, "Laundry");
+            });
+            s.moveToState(Lifecycle.State.CREATED); // away from the screen (Home)
+            idle(60_000);
+            s.moveToState(Lifecycle.State.RESUMED);
+            s.onActivity(a -> {
+                idle();
+                assertEquals(4, cards(a));
+                assertEquals(left[0] - 60, secondsLeft(a, "Cooking"));
+                assertEquals(left[1], secondsLeft(a, "Reading"));
+                assertEquals(left[2] - 60, secondsLeft(a, "Laundry"));
+            });
+        }
+        idle(60_000); // the Timer screen closed altogether
+        try (ActivityScenario<MainActivity> home = ActivityScenario.launch(MainActivity.class)) {
+            idle();
+        }
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                assertEquals(4, cards(a));
+                assertEquals(left[0] - 120, secondsLeft(a, "Cooking"));
+                assertEquals(left[1], secondsLeft(a, "Reading"));
+                assertEquals(left[2] - 120, secondsLeft(a, "Laundry"));
+                assertEquals(4, TimerStore.timers(a).size());
+            });
+        }
+    }
+
+    // ---------- Start once ----------
+
+    /** Everything about My Routines that must not change: order, names, lengths and who they're for. */
+    private static List<String> routinesSnapshot(Context c) {
+        List<String> all = new ArrayList<>();
+        for (Routine r : TimerStore.routines(c)) {
+            all.add(r.id + "|" + r.name + "|" + r.seconds + "|" + r.memberId);
+        }
+        return all;
+    }
+
+    @Test
+    public void startOnceRunsATimerWithoutAddingItToMyRoutines() {
+        alertsHintAlreadySeen();
+        FamilyMember mia = new FamilyMember();
+        mia.name = "Mia";
+        mia.avatar = "👧";
+        long miaId = dao.insert(mia);
+        TimerStore.addRoutine(context, "Homework", 25 * 60, miaId);
+        List<String> routinesBefore = routinesSnapshot(context);
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                List<String> shownBefore = routineNames(a);
+                a.findViewById(R.id.newTimer).performClick();
+                AlertDialog d = dialog();
+                assertEquals(View.VISIBLE, d.findViewById(R.id.routineStartOnce).getVisibility());
+                ((MaterialAutoCompleteTextView) d.findViewById(R.id.routineMemberPicker))
+                        .getOnItemClickListener().onItemClick(null, null, 1, 1); // Mia
+                fill(d, "Pasta", 1, 2, 3);
+                d.findViewById(R.id.routineStartOnce).performClick();
+                idle();
+                assertFalse(d.isShowing());
+
+                assertEquals("My Routines unchanged", routinesBefore, routinesSnapshot(a));
+                assertEquals(shownBefore, routineNames(a));
+                assertEquals(1, cards(a));
+                TimerStore.Timer t = TimerStore.timers(a).get(0);
+                assertEquals("Pasta", t.name);
+                assertNull("not from a routine", t.routineId);
+                assertEquals(Long.valueOf(miaId), t.memberId);
+                assertEquals((3600 + 2 * 60 + 3) * 1000L, t.totalMillis);
+                assertEquals("01:02:03", text(card(a, 0), R.id.activeTime));
+                assertEquals("For 👧 Mia · Running", text(card(a, 0), R.id.activeDetail));
+
+                // Its own controls, like every other timer.
+                idle(5_000);
+                assertEquals("01:01:58", text(card(a, 0), R.id.activeTime));
+                card(a, 0).findViewById(R.id.activePauseResume).performClick();
+                idle(5_000);
+                assertEquals("01:01:58", text(card(a, 0), R.id.activeTime));
+                card(a, 0).findViewById(R.id.activeReset).performClick();
+                idle();
+                assertEquals("01:02:03", text(card(a, 0), R.id.activeTime));
+                card(a, 0).findViewById(R.id.activePauseResume).performClick(); // Start
+                idle(1_000);
+                assertEquals("For 👧 Mia · Running", text(card(a, 0), R.id.activeDetail));
+                card(a, 0).findViewById(R.id.activeStop).performClick();
+                idle();
+                assertEquals("nothing left behind", 0, cards(a));
+                assertTrue(TimerStore.timers(a).isEmpty());
+                assertEquals(routinesBefore, routinesSnapshot(a));
+
+                // Editing a saved routine has no Start once.
+                a.editRoutine(TimerStore.routines(a).get(0));
+                AlertDialog edit = dialog();
+                assertEquals(View.GONE, edit.findViewById(R.id.routineStartOnce).getVisibility());
+                assertEquals(View.GONE, edit.findViewById(R.id.routineStartOnceHint).getVisibility());
+                edit.dismiss();
+            });
+        }
+    }
+
+    @Test
+    public void startOnceIsCheckedAndCountsTowardTheTenTimerLimit() {
+        alertsHintAlreadySeen();
+        List<String> routinesBefore = routinesSnapshot(context);
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                // The same checks as Save: a name and 1 second to 23:59:59.
+                a.findViewById(R.id.newTimer).performClick();
+                AlertDialog d = dialog();
+                fill(d, "", 0, 5, 0);
+                d.findViewById(R.id.routineStartOnce).performClick();
+                assertNotNull(((TextInputLayout) d.findViewById(R.id.routineNameLayout)).getError());
+                fill(d, "Nap", 0, 60, 0);
+                d.findViewById(R.id.routineStartOnce).performClick();
+                assertEquals(View.VISIBLE, d.findViewById(R.id.routineDurationError).getVisibility());
+                assertTrue(d.isShowing());
+                d.dismiss();
+                assertEquals(0, cards(a));
+
+                for (int i = 0; i < TimerStore.MAX_TIMERS - 1; i++) {
+                    newTimer(a, "Once " + i, 5, R.id.routineStartOnce);
+                }
+                assertEquals(9, cards(a));
+                routine(a, 0).performClick(); // the 10th, from a routine
+                idle();
+                assertEquals(10, cards(a));
+
+                a.findViewById(R.id.newTimer).performClick();
+                AlertDialog more = dialog();
+                fill(more, "One too many", 0, 5, 0);
+                more.findViewById(R.id.routineStartOnce).performClick();
+                AlertDialog limit = dialog();
+                assertTrue(message(limit).contains("up to 10 timers"));
+                limit.dismiss();
+                assertTrue("the New timer box stays open, nothing typed is lost", more.isShowing());
+                assertEquals(10, cards(a));
+                assertEquals(10, TimerStore.timers(a).size());
+                assertEquals("My Routines unchanged", routinesBefore, routinesSnapshot(a));
+            });
+        }
+    }
+
+    @Test
+    public void aStartOnceTimerFinishesAndNotifiesLikeAnyOther() {
+        alertsHintAlreadySeen();
+        ReminderSettings.setTimerAlerts(context, true);
+        shadowOf((Application) context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                a.findViewById(R.id.newTimer).performClick();
+                AlertDialog d = dialog();
+                fill(d, "Eggs", 0, 0, 5);
+                d.findViewById(R.id.routineStartOnce).performClick();
+                idle();
+                assertEquals(1, cards(a));
+            });
+            assertFalse("its alarm is set", shadowOf((android.app.AlarmManager)
+                    context.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms().isEmpty());
+            s.moveToState(Lifecycle.State.CREATED); // the family left the screen
+            idle(10_000);
+            new TimerAlarms.Receiver().onReceive(context,
+                    new Intent("com.shajitha.familyapp.action.TIMERS_DUE").setPackage(context.getPackageName()));
+            List<Notification> shown = shadowOf(nm).getAllNotifications();
+            boolean found = false;
+            for (Notification n : shown) {
+                found |= "Time's up: Eggs".equals(n.extras.getString(NotificationCompat.EXTRA_TITLE));
+            }
+            assertTrue("Time's up notification for the Start once timer", found);
+            s.moveToState(Lifecycle.State.RESUMED);
+            s.onActivity(a -> {
+                idle();
+                assertEquals(a.getString(R.string.timer_state_finished), text(card(a, 0), R.id.activeDetail));
+                card(a, 0).findViewById(R.id.activeStop).performClick(); // Dismiss
+                idle();
+                assertEquals(0, cards(a));
+                for (Notification n : shadowOf(nm).getAllNotifications()) {
+                    assertFalse("its notification goes too",
+                            "Time's up: Eggs".equals(n.extras.getString(NotificationCompat.EXTRA_TITLE)));
+                }
+                assertEquals(3, TimerStore.routines(a).size());
+            });
+        }
     }
 
     // ---------- Limits ----------

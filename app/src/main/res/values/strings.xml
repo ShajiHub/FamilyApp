@@ -525,6 +525,8 @@
     <string name="timer_seconds">Seconds</string>
     <string name="timer_save">Save</string>
     <string name="timer_save_and_start">Save &amp; start</string>
+    <string name="timer_start_once">Start once</string>
+    <string name="timer_start_once_hint">Starts now without adding it to My Routines.</string>
     <string name="timer_stop">Stop</string>
     <string name="timer_dismiss">Dismiss</string>
     <string name="timer_dismiss_all_finished">Dismiss all finished</string>

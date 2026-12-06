@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- New timer, or edit one of My Routines: a name, hours/minutes/seconds and (optionally) who it's for. -->
+<!-- New timer, or edit one of My Routines: a name, hours/minutes/seconds and (optionally) who it's for.
+     A new timer can also be started once, without saving it to My Routines. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -114,5 +115,23 @@
                 android:layout_height="wrap_content"
                 android:inputType="none" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- New timer only: a temporary timer that is not added to My Routines. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/routineStartOnce"
+            style="@style/Widget.Material3.Button.TonalButton.Icon"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_m"
+            android:text="@string/timer_start_once"
+            android:visibility="gone"
+            app:icon="@drawable/ic_play_arrow" />
+
+        <TextView
+            android:id="@+id/routineStartOnceHint"
+            style="@style/FamilyApp.Hint"
+            android:layout_marginTop="@dimen/space_xs"
+            android:text="@string/timer_start_once_hint"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

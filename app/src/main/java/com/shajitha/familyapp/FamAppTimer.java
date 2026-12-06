@@ -414,6 +414,7 @@ public class FamAppTimer extends BaseActivity {
     /**
      * New timer (null) or edit one of My Routines: a name, hours/minutes/seconds (1 second to
      * 23:59:59) and optionally who it's for. Save keeps it in My Routines; Save &amp; start also starts it.
+     * A new timer can also be started once: it runs like any other timer but is not added to My Routines.
      */
     @VisibleForTesting
     AlertDialog editRoutine(@Nullable Routine existing) {
@@ -425,6 +426,9 @@ public class FamAppTimer extends BaseActivity {
         TextInputEditText seconds = view.findViewById(R.id.routineSecondsInput);
         TextView durationError = view.findViewById(R.id.routineDurationError);
         MaterialAutoCompleteTextView who = view.findViewById(R.id.routineMemberPicker);
+        View startOnce = view.findViewById(R.id.routineStartOnce);
+        startOnce.setVisibility(existing == null ? View.VISIBLE : View.GONE);
+        view.findViewById(R.id.routineStartOnceHint).setVisibility(existing == null ? View.VISIBLE : View.GONE);
         int length = existing == null ? 10 * 60 : existing.seconds;
         if (existing != null) {
             name.setText(existing.name);
@@ -443,6 +447,7 @@ public class FamAppTimer extends BaseActivity {
                 .create();
         dialog.setOnShowListener(d -> {
             View.OnClickListener save = v -> {
+                boolean once = v == startOnce;
                 boolean start = v == dialog.getButton(AlertDialog.BUTTON_POSITIVE);
                 String text = Dialogs.text(name);
                 int h = Dialogs.number(hours, 0);
@@ -458,6 +463,13 @@ public class FamAppTimer extends BaseActivity {
                 }
                 Long member = Members.selected(who);
                 try {
+                    if (once) {
+                        Timers.start(this, text, total, member); // no routine is saved
+                        dialog.dismiss();
+                        render();
+                        offerAlertsOnce();
+                        return;
+                    }
                     long routineId;
                     if (existing == null) {
                         routineId = TimerStore.addRoutine(this, text, total, member).id;
@@ -472,11 +484,12 @@ public class FamAppTimer extends BaseActivity {
                         render();
                     }
                 } catch (TimerStore.TimerException e) {
-                    explain(e.getMessage()); // e.g. 50 routines already: the dialog stays open, nothing is lost
+                    explain(e.getMessage()); // e.g. 10 timers or 50 routines already: the dialog stays open, nothing is lost
                 }
             };
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(save);
+            startOnce.setOnClickListener(save);
         });
         Dialogs.showWithKeyboard(dialog);
         return dialog;
