@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One active timer: name, who it's for, time left, and its own Pause/Resume, Reset and Stop (or Dismiss). -->
+<!-- One active timer: name, who it's for, time left, Edit (running or paused), and its own Pause/Resume,
+     Reset and Stop (or Dismiss). -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/activeCard"
@@ -60,6 +61,14 @@
                 android:textAppearance="@style/TextAppearance.FamilyApp.Display"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="26sp" />
+
+            <!-- Running or paused timers only: change its name, length or who it's for. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/activeEdit"
+                style="@style/Widget.FamilyApp.IconButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:icon="@drawable/ic_edit" />
         </LinearLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator

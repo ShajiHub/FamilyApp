@@ -477,6 +477,290 @@ public class TimerScreenTest {
         org.robolectric.shadows.ShadowTextToSpeech.reset();
     }
 
+    // ---------- Edit timer ----------
+
+    private static AlertDialog openEdit(FamAppTimer a, String name) {
+        View edit = card(a, name).findViewById(R.id.activeEdit);
+        assertEquals(View.VISIBLE, edit.getVisibility());
+        edit.performClick();
+        return dialog();
+    }
+
+    private static String field(AlertDialog d, int id) {
+        return ((EditText) d.findViewById(id)).getText().toString();
+    }
+
+    private long miaId() {
+        FamilyMember mia = new FamilyMember();
+        mia.name = "Mia";
+        mia.avatar = "👧";
+        return dao.insert(mia);
+    }
+
+    @Test
+    public void editingARunningTimerChangesOnlyThatTimerAndNeverMyRoutines() {
+        alertsHintAlreadySeen();
+        long mia = miaId();
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                String running = a.getString(R.string.timer_state_running);
+                newTimer(a, "Cooking", 20, AlertDialog.BUTTON_POSITIVE); // from a saved routine
+                newTimer(a, "Reading", 30, R.id.routineStartOnce);
+                newTimer(a, "Laundry", 45, R.id.routineStartOnce);
+                idle(10_000);
+                List<String> routinesBefore = routinesSnapshot(a);
+
+                AlertDialog d = openEdit(a, "Cooking");
+                assertEquals("Edit, Cooking", card(a, "Cooking").findViewById(R.id.activeEdit).getContentDescription());
+                assertEquals("Cooking", field(d, R.id.routineNameInput));
+                assertEquals("0", field(d, R.id.routineHoursInput));
+                assertEquals("20", field(d, R.id.routineMinutesInput));
+                assertEquals("0", field(d, R.id.routineSecondsInput));
+                assertEquals("Everyone", ((MaterialAutoCompleteTextView) d.findViewById(R.id.routineMemberPicker)).getText().toString());
+                assertEquals(a.getString(R.string.timer_save_changes), d.getButton(AlertDialog.BUTTON_POSITIVE).getText().toString());
+                assertEquals(a.getString(R.string.cancel), d.getButton(AlertDialog.BUTTON_NEGATIVE).getText().toString());
+                assertEquals("Save changes and Cancel only", View.GONE, d.getButton(AlertDialog.BUTTON_NEUTRAL).getVisibility());
+                assertEquals(View.GONE, d.findViewById(R.id.routineStartOnce).getVisibility());
+
+                // Name and member only: the countdown carries on unchanged.
+                int cooking = secondsLeft(a, "Cooking");
+                ((EditText) d.findViewById(R.id.routineNameInput)).setText("Cooking pasta");
+                ((MaterialAutoCompleteTextView) d.findViewById(R.id.routineMemberPicker))
+                        .getOnItemClickListener().onItemClick(null, null, 1, 1); // Mia
+                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                idle();
+                assertFalse(d.isShowing());
+                assertEquals(cooking, secondsLeft(a, "Cooking pasta"));
+                assertEquals("For 👧 Mia · Running", detail(a, "Cooking pasta"));
+                assertEquals(Long.valueOf(mia), TimerStore.timers(a).get(0).memberId);
+
+                // A new length: starts again from it; the others carry on.
+                int reading = secondsLeft(a, "Reading");
+                int laundry = secondsLeft(a, "Laundry");
+                AlertDialog again = openEdit(a, "Cooking pasta");
+                fill(again, "Cooking pasta", 0, 5, 0);
+                again.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                idle();
+                assertEquals("00:05:00", text(card(a, "Cooking pasta"), R.id.activeTime));
+                idle(3_000);
+                assertEquals("00:04:57", text(card(a, "Cooking pasta"), R.id.activeTime));
+                // (other cards refresh on the soonest timer's second, so they may show up to a second behind)
+                assertTrue(Math.abs(reading - 3 - secondsLeft(a, "Reading")) <= 1);
+                assertTrue(Math.abs(laundry - 3 - secondsLeft(a, "Laundry")) <= 1);
+                assertEquals(reading - secondsLeft(a, "Reading"), laundry - secondsLeft(a, "Laundry"));
+                for (String n : new String[]{"Reading", "Laundry"}) {
+                    assertEquals(n, running, detail(a, n));
+                }
+                assertEquals(3, cards(a));
+                assertEquals("My Routines unchanged", routinesBefore, routinesSnapshot(a));
+                assertTrue(routineNames(a).contains("Cooking 20 min"));
+            });
+            s.recreate(); // rotation
+            s.onActivity(a -> {
+                idle();
+                assertEquals("Cooking pasta", text(card(a, 0), R.id.activeName));
+                assertTrue(secondsLeft(a, "Cooking pasta") <= 297 && secondsLeft(a, "Cooking pasta") > 290);
+            });
+        }
+    }
+
+    @Test
+    public void aPausedTimerStaysPausedAfterEditingEvenWithANewLength() {
+        alertsHintAlreadySeen();
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                newTimer(a, "Bath", 10, R.id.routineStartOnce);
+                newTimer(a, "Story", 30, R.id.routineStartOnce);
+                idle(5_000);
+                card(a, "Bath").findViewById(R.id.activePauseResume).performClick(); // Pause
+                idle();
+                int story = secondsLeft(a, "Story");
+                String pausedAt = text(card(a, "Bath"), R.id.activeTime);
+
+                AlertDialog d = openEdit(a, "Bath");
+                fill(d, "Bubble bath", 0, 10, 0); // same length: time left kept
+                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                idle();
+                assertEquals(pausedAt, text(card(a, "Bubble bath"), R.id.activeTime));
+                assertTrue(pausedAt.startsWith("00:09:5"));
+                assertEquals(a.getString(R.string.timer_state_paused), detail(a, "Bubble bath"));
+
+                AlertDialog longer = openEdit(a, "Bubble bath");
+                fill(longer, "Bubble bath", 0, 15, 0);
+                longer.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                idle(10_000);
+                assertEquals("still paused, at the new length", "00:15:00", text(card(a, "Bubble bath"), R.id.activeTime));
+                assertEquals(a.getString(R.string.timer_state_paused), detail(a, "Bubble bath"));
+                assertEquals(a.getString(R.string.timer_resume), text(card(a, "Bubble bath"), R.id.activePauseResume));
+                assertTrue(Math.abs(story - 10 - secondsLeft(a, "Story")) <= 1);
+            });
+            s.recreate();
+            s.onActivity(a -> {
+                idle();
+                assertEquals("remembered as Paused", a.getString(R.string.timer_state_paused), detail(a, "Bubble bath"));
+                card(a, "Bubble bath").findViewById(R.id.activePauseResume).performClick(); // Resume
+                idle(2_000);
+                assertEquals("00:14:58", text(card(a, "Bubble bath"), R.id.activeTime));
+            });
+        }
+    }
+
+    @Test
+    public void cancelOrAnImpossibleEntryLeavesTheTimerExactlyAsItWas() {
+        alertsHintAlreadySeen();
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                newTimer(a, "Homework", 25, R.id.routineStartOnce);
+                idle(2_000);
+                int left = secondsLeft(a, "Homework");
+                AlertDialog d = openEdit(a, "Homework");
+                fill(d, "Maths", 1, 0, 0);
+                d.getButton(AlertDialog.BUTTON_NEGATIVE).performClick(); // Cancel
+                idle(1_000);
+                assertEquals(1, cards(a));
+                assertEquals(left - 1, secondsLeft(a, "Homework"));
+                assertEquals(a.getString(R.string.timer_state_running), detail(a, "Homework"));
+
+                AlertDialog bad = openEdit(a, "Homework");
+                fill(bad, "", 0, 25, 0);
+                bad.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                assertNotNull(((TextInputLayout) bad.findViewById(R.id.routineNameLayout)).getError());
+                fill(bad, "Maths", 24, 0, 0);
+                bad.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                assertEquals(View.VISIBLE, bad.findViewById(R.id.routineDurationError).getVisibility());
+                assertTrue("kept open, nothing lost", bad.isShowing());
+                bad.dismiss();
+                idle();
+                assertEquals("Homework", TimerStore.timers(a).get(0).name);
+                assertEquals(25 * 60_000L, TimerStore.timers(a).get(0).totalMillis);
+            });
+        }
+    }
+
+    @Test
+    public void afterAnEditTheAlertComesOnceAtTheNewTimeWithTheNewName() {
+        alertsHintAlreadySeen();
+        ReminderSettings.setTimerAlerts(context, true);
+        ReminderSettings.setTimerVoice(context, true);
+        shadowOf((Application) context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        org.robolectric.shadows.ShadowTextToSpeech.reset();
+        org.robolectric.shadows.ShadowTextToSpeech.addVoice(new android.speech.tts.Voice("en-us-local",
+                java.util.Locale.US, android.speech.tts.Voice.QUALITY_HIGH, android.speech.tts.Voice.LATENCY_NORMAL,
+                false, new java.util.HashSet<>()));
+        android.app.AlarmManager am = context.getSystemService(android.app.AlarmManager.class);
+        // A reminder's alarm (its own request code) must stay exactly as it is.
+        android.app.PendingIntent reminder = android.app.PendingIntent.getBroadcast(context, 4100,
+                new Intent("test.REMINDER").setPackage(context.getPackageName()), android.app.PendingIntent.FLAG_IMMUTABLE);
+        long reminderAt = android.os.SystemClock.elapsedRealtime() + 3_600_000L;
+        am.setExact(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, reminderAt, reminder);
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                newTimer(a, "Eggs", 10, R.id.routineStartOnce);
+                newTimer(a, "Story", 30, R.id.routineStartOnce);
+                AlertDialog d = openEdit(a, "Eggs");
+                fill(d, "Boiled eggs", 0, 0, 5);
+                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                idle();
+            });
+            List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> alarms =
+                    shadowOf(am).getScheduledAlarms();
+            assertEquals("one timer alarm and the reminder's", 2, alarms.size());
+            long timerAt = -1;
+            boolean reminderKept = false;
+            for (org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm al : alarms) {
+                if (reminder.equals(al.operation)) {
+                    reminderKept = al.getTriggerAtMs() == reminderAt;
+                } else {
+                    timerAt = al.getTriggerAtMs();
+                }
+            }
+            assertTrue("the reminder alarm is untouched", reminderKept);
+            long left = TimerStore.timers(context).get(0).remainingMillis(context);
+            assertTrue("about 5 s, the new length", left > 4_000 && left <= 5_000);
+            assertEquals("set for the new end", android.os.SystemClock.elapsedRealtime() + left, timerAt);
+
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); // away from the Timer screen
+            idle(6_000);
+            new TimerAlarms.Receiver().onReceive(context, new Intent("com.shajitha.familyapp.action.TIMERS_DUE"));
+            android.speech.tts.TextToSpeech tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance();
+            assertNotNull("the voice was started", tts);
+            idle();
+            shadowOf(tts).getOnInitListener().onInit(android.speech.tts.TextToSpeech.SUCCESS);
+            idle(3_000);
+            new TimerAlarms.Receiver().onReceive(context, new Intent("com.shajitha.familyapp.action.TIMERS_DUE"));
+            idle(10 * 60_000); // well past the old 10-minute end
+            new TimerAlarms.Receiver().onReceive(context, new Intent("com.shajitha.familyapp.action.TIMERS_DUE"));
+            int timesUp = 0;
+            for (Notification n : shadowOf(nm).getAllNotifications()) {
+                String title = String.valueOf(n.extras.getCharSequence(NotificationCompat.EXTRA_TITLE));
+                assertFalse("never under the old name", title.equals("Time's up: Eggs"));
+                if (title.equals("Time's up: Boiled eggs")) {
+                    timesUp++;
+                }
+            }
+            assertEquals("exactly once", 1, timesUp);
+            assertEquals("said once, with the new name", java.util.Collections.singletonList("Boiled eggs timer has finished."),
+                    shadowOf(tts).getSpokenTextList());
+            assertEquals("the same voice: nothing else started", tts,
+                    org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance());
+            s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            s.onActivity(a -> {
+                idle();
+                assertEquals(a.getString(R.string.timer_state_finished), detail(a, "Boiled eggs"));
+                assertEquals("no Edit on a finished card", View.GONE,
+                        card(a, "Boiled eggs").findViewById(R.id.activeEdit).getVisibility());
+                assertEquals(a.getString(R.string.timer_state_running), detail(a, "Story"));
+            });
+        }
+        am.cancel(reminder);
+        org.robolectric.shadows.ShadowTextToSpeech.reset();
+    }
+
+    @Test
+    public void aTimerThatFinishesOrIsStoppedWhileEditIsOpenIsNeverRestarted() {
+        alertsHintAlreadySeen();
+        try (ActivityScenario<FamAppTimer> s = ActivityScenario.launch(FamAppTimer.class)) {
+            s.onActivity(a -> {
+                idle();
+                Timers.start(a, "Toast", 3, null);
+                Timers.start(a, "Story", 600, null);
+                a.render();
+                AlertDialog d = openEdit(a, "Toast");
+                idle(4_000); // Toast finishes while the box is open
+                assertEquals(a.getString(R.string.timer_state_finished), detail(a, "Toast"));
+                fill(d, "Toast again", 0, 10, 0);
+                d.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                assertFalse("closed", d.isShowing());
+                AlertDialog message = dialog();
+                assertEquals("Toast has already finished, so it wasn't changed.", message(message));
+                message.dismiss();
+                idle(5_000);
+                assertEquals("left as a Finished card", a.getString(R.string.timer_state_finished), detail(a, "Toast"));
+                assertEquals("00:00:00", text(card(a, "Toast"), R.id.activeTime));
+                assertEquals(State.FINISHED, TimerStore.timers(a).get(0).state);
+                assertEquals(a.getString(R.string.timer_state_running), detail(a, "Story"));
+
+                // Stopped meanwhile (for example from another window): nothing comes back.
+                AlertDialog gone = openEdit(a, "Story");
+                Timers.remove(a, TimerStore.timers(a).get(1).id);
+                fill(gone, "Story time", 0, 20, 0);
+                gone.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+                AlertDialog note = dialog();
+                assertEquals(a.getString(R.string.timer_edit_gone), message(note));
+                note.dismiss();
+                idle();
+                assertEquals(1, TimerStore.timers(a).size());
+                assertEquals(1, cards(a));
+            });
+        }
+    }
+
     // ---------- Start once ----------
 
     /** Everything about My Routines that must not change: order, names, lengths and who they're for. */

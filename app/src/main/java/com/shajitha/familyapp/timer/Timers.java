@@ -42,6 +42,20 @@ public final class Timers {
         return changed;
     }
 
+    /**
+     * Edit timer: changes this one timer (see {@link TimerStore#editTimer}) and sets the one timer alarm
+     * again for whichever timer now finishes first. Reminder alarms are not touched.
+     */
+    @NonNull
+    public static TimerStore.EditResult edit(@NonNull Context context, long id, String name, int seconds,
+                                             @Nullable Long memberId) {
+        TimerStore.EditResult result = TimerStore.editTimer(context, id, name, seconds, memberId);
+        if (result == TimerStore.EditResult.CHANGED) {
+            TimerAlarms.update(context);
+        }
+        return result;
+    }
+
     /** Back to its full length, not running; its "Time's up" notification goes. */
     public static boolean reset(@NonNull Context context, long id) {
         boolean changed = TimerStore.reset(context, id);

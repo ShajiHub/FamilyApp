@@ -293,6 +293,93 @@ public class TimerStoreTest {
         assertEquals("routines untouched", 3, TimerStore.routines(context).size());
     }
 
+    // ---------- Edit timer ----------
+
+    @Test
+    public void editingANameOrMemberKeepsTheDeadlineAndANewLengthStartsAgain() {
+        Routine cooking = TimerStore.addRoutine(context, "Cooking", 1200, null);
+        List<String> routinesBefore = names(TimerStore.routines(context));
+        Timer a = TimerStore.startRoutine(context, cooking.id);
+        Timer b = TimerStore.start(context, "Reading", 1800, null);
+        clock.advance(60_000);
+
+        assertEquals(TimerStore.EditResult.CHANGED, TimerStore.editTimer(context, a.id, "Cooking pasta", 1200, 7L));
+        Timer renamed = TimerStore.timer(context, a.id);
+        assertEquals("Cooking pasta", renamed.name);
+        assertEquals(Long.valueOf(7L), renamed.memberId);
+        assertEquals(State.RUNNING, renamed.state);
+        assertEquals("same deadline", 1_140_000L, renamed.remainingMillis(context));
+        assertEquals(a.endWall, renamed.endWall);
+        assertEquals("still from its routine", cooking.id, (long) renamed.routineId);
+
+        assertEquals(TimerStore.EditResult.CHANGED, TimerStore.editTimer(context, a.id, "Cooking pasta", 300, 7L));
+        Timer shorter = TimerStore.timer(context, a.id);
+        assertEquals(300_000L, shorter.totalMillis);
+        assertEquals("from the new full length", 300_000L, shorter.remainingMillis(context));
+        assertEquals(300_000L, TimerStore.millisUntilNextEnd(context));
+        assertEquals("the other timer is untouched", 1_740_000L, TimerStore.timer(context, b.id).remainingMillis(context));
+        assertEquals("My Routines untouched", routinesBefore, names(TimerStore.routines(context)));
+        assertEquals(1200, TimerStore.routines(context).get(3).seconds);
+    }
+
+    @Test
+    public void aPausedTimerStaysPausedAndIsRememberedAsPaused() {
+        Timer a = TimerStore.start(context, "Bath", 600, null);
+        clock.advance(5_000);
+        TimerStore.pause(context, a.id);
+        TimerStore.editTimer(context, a.id, "Bubble bath", 600, null);
+        assertEquals("same time left", 595_000L, TimerStore.timer(context, a.id).remainingMillis(context));
+        TimerStore.editTimer(context, a.id, "Bubble bath", 900, null);
+        Timer edited = TimerStore.timer(context, a.id);
+        assertEquals(State.PAUSED, edited.state);
+        assertEquals(900_000L, edited.remainingMillis(context));
+        assertTrue("shown as Paused, not Ready", edited.isPartlyDone());
+        assertFalse("nothing to reset", edited.canReset());
+        clock.advance(60_000);
+        assertEquals(900_000L, TimerStore.timer(context, a.id).remainingMillis(context));
+        assertEquals(-1, TimerStore.millisUntilNextEnd(context));
+        // Saved: still Paused when read again (for example after the app is closed).
+        assertTrue(prefs.getString("timers_v2", "").contains("\"held\":true"));
+        // Resume, Reset and Pause behave as before.
+        TimerStore.resume(context, a.id);
+        assertEquals(State.RUNNING, TimerStore.timer(context, a.id).state);
+        TimerStore.reset(context, a.id);
+        assertFalse("Reset shows Ready", TimerStore.timer(context, a.id).isPartlyDone());
+        // A Ready timer given a new length stays Ready.
+        TimerStore.editTimer(context, a.id, "Bubble bath", 120, null);
+        assertEquals(State.PAUSED, TimerStore.timer(context, a.id).state);
+        assertFalse(TimerStore.timer(context, a.id).isPartlyDone());
+        // Pausing right at its full length still shows Paused.
+        TimerStore.resume(context, a.id);
+        TimerStore.pause(context, a.id);
+        assertTrue(TimerStore.timer(context, a.id).isPartlyDone());
+    }
+
+    @Test
+    public void aTimerWhoseTimeIsUpOrThatWasStoppedIsNeverChangedOrRestarted() {
+        Timer a = TimerStore.start(context, "Toast", 60, null);
+        clock.advance(61_000); // up, but not yet marked finished
+        assertEquals(TimerStore.EditResult.FINISHED, TimerStore.editTimer(context, a.id, "Toast 2", 600, null));
+        assertEquals("Toast", TimerStore.timer(context, a.id).name);
+        assertEquals("still announced once", 1, TimerStore.finishDue(context).size());
+        assertEquals(TimerStore.EditResult.FINISHED, TimerStore.editTimer(context, a.id, "Toast 2", 600, null));
+        assertEquals(State.FINISHED, TimerStore.timer(context, a.id).state);
+        assertTrue(TimerStore.finishDue(context).isEmpty());
+        TimerStore.remove(context, a.id);
+        assertEquals(TimerStore.EditResult.GONE, TimerStore.editTimer(context, a.id, "Toast 2", 600, null));
+        assertTrue(TimerStore.timers(context).isEmpty());
+        // Impossible names and lengths are refused, as for a new timer.
+        Timer b = TimerStore.start(context, "Nap", 600, null);
+        for (int bad : new int[]{0, TimerStore.MAX_SECONDS + 1}) {
+            try {
+                TimerStore.editTimer(context, b.id, "Nap", bad, null);
+                org.junit.Assert.fail("refused");
+            } catch (TimerStore.TimerException expected) {
+                assertEquals(600_000L, TimerStore.timer(context, b.id).totalMillis);
+            }
+        }
+    }
+
     @Test
     public void changingThePhonesClockDoesNotChangeARunningTimer() {
         Timer t = TimerStore.start(context, "Nap", 3600, null);

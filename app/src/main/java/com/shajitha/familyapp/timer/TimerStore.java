@@ -185,9 +185,21 @@ public final class TimerStore {
         final long endWall;
         /** Wall-clock time it finished (finished timers only). */
         public final long finishedAt;
+        /**
+         * Paused by the family (Pause, or edited while paused), so it shows as "Paused · Resume" even at
+         * its full length. A timer that was Reset is not held: it shows "Ready · Start". Saved only when true.
+         */
+        final boolean held;
 
         Timer(long id, @Nullable Long routineId, String name, @Nullable Long memberId, long totalMillis,
               State state, long pausedMillis, long endElapsed, int endBoot, long endWall, long finishedAt) {
+            this(id, routineId, name, memberId, totalMillis, state, pausedMillis, endElapsed, endBoot, endWall,
+                    finishedAt, false);
+        }
+
+        Timer(long id, @Nullable Long routineId, String name, @Nullable Long memberId, long totalMillis,
+              State state, long pausedMillis, long endElapsed, int endBoot, long endWall, long finishedAt,
+              boolean held) {
             this.id = id;
             this.routineId = routineId;
             this.name = name;
@@ -199,6 +211,7 @@ public final class TimerStore {
             this.endBoot = endBoot;
             this.endWall = endWall;
             this.finishedAt = finishedAt;
+            this.held = held && state == State.PAUSED;
         }
 
         Timer with(State state, long pausedMillis, long endElapsed, int endBoot, long endWall, long finishedAt) {
@@ -208,7 +221,19 @@ public final class TimerStore {
 
         Timer withMember(@Nullable Long member) {
             return new Timer(id, routineId, name, member, totalMillis, state, pausedMillis, endElapsed,
-                    endBoot, endWall, finishedAt);
+                    endBoot, endWall, finishedAt, held);
+        }
+
+        /** Paused by the family: shown as "Paused · Resume". */
+        Timer heldPaused() {
+            return new Timer(id, routineId, name, memberId, totalMillis, state, pausedMillis, endElapsed,
+                    endBoot, endWall, finishedAt, true);
+        }
+
+        /** The same timer with a new name, length and member; times and state are set by the caller. */
+        Timer edited(String newName, @Nullable Long member, long total) {
+            return new Timer(id, routineId, newName, member, total, state, pausedMillis, endElapsed,
+                    endBoot, endWall, finishedAt, held);
         }
 
         /** Time left now (0 once it has finished). */
@@ -227,19 +252,25 @@ public final class TimerStore {
             }
         }
 
-        /** Paused part-way (not at its full length). */
+        /** Paused (part-way, or held by the family), as opposed to Ready after a Reset. */
         public boolean isPartlyDone() {
-            return state == State.PAUSED && pausedMillis < totalMillis;
+            return state == State.PAUSED && (held || pausedMillis < totalMillis);
+        }
+
+        /** Whether Reset would change anything (paused at its full length: nothing to reset). */
+        public boolean canReset() {
+            return state != State.PAUSED || pausedMillis < totalMillis;
         }
 
         JSONObject toJson() throws JSONException {
-            return new JSONObject().put("id", id)
+            JSONObject o = new JSONObject().put("id", id)
                     .put("routineId", routineId == null ? JSONObject.NULL : routineId)
                     .put("name", name)
                     .put("memberId", memberId == null ? JSONObject.NULL : memberId)
                     .put("total", totalMillis).put("state", state.name()).put("paused", pausedMillis)
                     .put("endElapsed", endElapsed).put("endBoot", endBoot).put("endWall", endWall)
                     .put("finishedAt", finishedAt);
+            return held ? o.put("held", true) : o; // only when true: older timers simply have no "held"
         }
 
         @Nullable
@@ -257,7 +288,8 @@ public final class TimerStore {
             }
             return new Timer(o.optLong("id"), optLong(o, "routineId"), name, optLong(o, "memberId"), total, state,
                     Math.max(0, Math.min(total, o.optLong("paused", 0))), o.optLong("endElapsed", 0),
-                    o.optInt("endBoot", -1), o.optLong("endWall", 0), o.optLong("finishedAt", 0));
+                    o.optInt("endBoot", -1), o.optLong("endWall", 0), o.optLong("finishedAt", 0),
+                    o.optBoolean("held", false));
         }
     }
 
@@ -481,7 +513,7 @@ public final class TimerStore {
     /** Pauses a running timer, keeping the time left. */
     public static boolean pause(@NonNull Context context, long id) {
         return change(context, id, t -> t.state != State.RUNNING ? null
-                : t.with(State.PAUSED, t.remainingMillis(context), 0, -1, 0, 0));
+                : t.with(State.PAUSED, t.remainingMillis(context), 0, -1, 0, 0).heldPaused());
     }
 
     /** Starts a paused timer again (or one that was reset). */
@@ -507,6 +539,60 @@ public final class TimerStore {
             d.timers.remove(i);
             save(context, d);
             return true;
+        }
+    }
+
+    /** What happened to an Edit timer. */
+    public enum EditResult {
+        /** Changed (or nothing needed changing). */
+        CHANGED,
+        /** Its time was already up: left as it is (it is, or is about to be, a Finished card). */
+        FINISHED,
+        /** Stopped or dismissed meanwhile: nothing to change. */
+        GONE
+    }
+
+    /**
+     * Edit timer: a new name, length and who it's for, for this one timer only (My Routines and the
+     * other timers are not touched).
+     * <ul>
+     *   <li>Same length: only the name and member change; a running timer keeps its deadline.</li>
+     *   <li>New length, running: starts again from the new full length.</li>
+     *   <li>New length, paused: stays paused, now at the new full length (still shown as Paused if it was).</li>
+     *   <li>Already finished (or its time is up but not yet marked): not changed, never restarted.</li>
+     * </ul>
+     */
+    @NonNull
+    public static EditResult editTimer(@NonNull Context context, long id, String name, int seconds,
+                                       @Nullable Long memberId) {
+        String cleanName = checkName(context, name);
+        long total = checkSeconds(context, seconds) * 1000L;
+        synchronized (LOCK) {
+            Data d = load(context);
+            int i = findTimer(d.timers, id);
+            if (i < 0) {
+                return EditResult.GONE;
+            }
+            Timer t = d.timers.get(i);
+            if (t.state == State.FINISHED || (t.state == State.RUNNING && t.remainingMillis(context) <= 0)) {
+                return EditResult.FINISHED;
+            }
+            boolean newLength = total != t.totalMillis;
+            Timer changed = t.edited(cleanName, memberId, newLength ? total : t.totalMillis);
+            if (newLength) {
+                if (t.state == State.RUNNING) {
+                    changed = running(context, changed, total);
+                } else {
+                    boolean wasPaused = t.isPartlyDone();
+                    changed = changed.with(State.PAUSED, total, 0, -1, 0, 0);
+                    if (wasPaused) {
+                        changed = changed.heldPaused();
+                    }
+                }
+            }
+            d.timers.set(i, changed);
+            save(context, d);
+            return EditResult.CHANGED;
         }
     }
 

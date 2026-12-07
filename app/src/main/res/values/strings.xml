@@ -526,6 +526,11 @@
     <string name="timer_my_routines">My Routines</string>
     <string name="timer_my_routines_empty">No saved routines yet. Tap New timer to save one, such as Reading, Exercise or Study.</string>
     <string name="timer_edit_routine">Edit routine</string>
+    <string name="timer_edit_timer">Edit timer</string>
+    <string name="timer_save_changes">Save changes</string>
+    <string name="timer_edit_description">Edit, %1$s</string>
+    <string name="timer_edit_finished">%1$s has already finished, so it wasn\'t changed.</string>
+    <string name="timer_edit_gone">This timer is no longer running, so it wasn\'t changed.</string>
     <string name="timer_routine_name_hint">Name, for example Reading</string>
     <string name="timer_routine_start">Start %1$s, %2$s</string>
     <!-- Timer: several timers (Active Timers) -->

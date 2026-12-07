@@ -234,7 +234,11 @@ public class FamAppTimer extends BaseActivity {
             }));
         }
         MaterialButton reset = card.findViewById(R.id.activeReset);
-        reset.setVisibility(t.state == State.PAUSED && !t.isPartlyDone() ? View.GONE : View.VISIBLE);
+        reset.setVisibility(t.canReset() ? View.VISIBLE : View.GONE);
+        MaterialButton edit = card.findViewById(R.id.activeEdit);
+        edit.setVisibility(finished ? View.GONE : View.VISIBLE);
+        edit.setContentDescription(getString(R.string.timer_edit_description, t.name));
+        edit.setOnClickListener(v -> editTimer(t));
         reset.setOnClickListener(v -> act(() -> Timers.reset(this, t.id)));
         MaterialButton stop = card.findViewById(R.id.activeStop);
         stop.setText(finished ? R.string.timer_dismiss : R.string.timer_stop);
@@ -415,6 +419,20 @@ public class FamAppTimer extends BaseActivity {
      */
     @VisibleForTesting
     AlertDialog editRoutine(@Nullable Routine existing) {
+        return timerForm(existing, null);
+    }
+
+    /**
+     * Edit timer: the same box for one running or paused timer, with Save changes and Cancel only.
+     * Changes only this timer (never My Routines); see {@link Timers#edit}.
+     */
+    @VisibleForTesting
+    AlertDialog editTimer(Timer timer) {
+        return timerForm(null, timer);
+    }
+
+    /** The timer box, for a new timer, one of My Routines ({@code existing}) or an active timer ({@code timer}). */
+    private AlertDialog timerForm(@Nullable Routine existing, @Nullable Timer timer) {
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_timer_routine, null);
         TextInputLayout nameLayout = view.findViewById(R.id.routineNameLayout);
         TextInputEditText name = view.findViewById(R.id.routineNameInput);
@@ -423,25 +441,33 @@ public class FamAppTimer extends BaseActivity {
         TextInputEditText seconds = view.findViewById(R.id.routineSecondsInput);
         TextView durationError = view.findViewById(R.id.routineDurationError);
         MaterialAutoCompleteTextView who = view.findViewById(R.id.routineMemberPicker);
+        boolean isNew = existing == null && timer == null;
         View startOnce = view.findViewById(R.id.routineStartOnce);
-        startOnce.setVisibility(existing == null ? View.VISIBLE : View.GONE);
-        view.findViewById(R.id.routineStartOnceHint).setVisibility(existing == null ? View.VISIBLE : View.GONE);
-        int length = existing == null ? 10 * 60 : existing.seconds;
+        startOnce.setVisibility(isNew ? View.VISIBLE : View.GONE);
+        view.findViewById(R.id.routineStartOnceHint).setVisibility(isNew ? View.VISIBLE : View.GONE);
+        int length = timer != null ? (int) (timer.totalMillis / 1000) : existing != null ? existing.seconds : 10 * 60;
         if (existing != null) {
             name.setText(existing.name);
+        } else if (timer != null) {
+            name.setText(timer.name);
         }
         hours.setText(String.valueOf(length / 3600));
         minutes.setText(String.valueOf((length / 60) % 60));
         seconds.setText(String.valueOf(length % 60));
-        Members.attachPicker(who, members, existing == null ? null : existing.memberId);
+        Members.attachPicker(who, members, timer != null ? timer.memberId : existing != null ? existing.memberId : null);
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle(existing == null ? R.string.timer_new_title : R.string.timer_edit_routine)
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(timer != null ? R.string.timer_edit_timer
+                        : existing == null ? R.string.timer_new_title : R.string.timer_edit_routine)
                 .setView(view)
-                .setPositiveButton(R.string.timer_save_and_start, null)
-                .setNeutralButton(R.string.timer_save, null)
-                .setNegativeButton(R.string.cancel, null)
-                .create();
+                .setNegativeButton(R.string.cancel, null); // Cancel: nothing changes
+        if (timer != null) {
+            builder.setPositiveButton(R.string.timer_save_changes, null);
+        } else {
+            builder.setPositiveButton(R.string.timer_save_and_start, null)
+                    .setNeutralButton(R.string.timer_save, null);
+        }
+        AlertDialog dialog = builder.create();
         dialog.setOnShowListener(d -> {
             View.OnClickListener save = v -> {
                 boolean once = v == startOnce;
@@ -460,6 +486,18 @@ public class FamAppTimer extends BaseActivity {
                 }
                 Long member = Members.selected(who);
                 try {
+                    if (timer != null) {
+                        TimerStore.EditResult result = Timers.edit(this, timer.id, text, total, member);
+                        dialog.dismiss();
+                        if (result == TimerStore.EditResult.FINISHED) {
+                            TimerAlarms.deliverAndAnnounce(this, null); // if not yet announced: once, now
+                            explain(getString(R.string.timer_edit_finished, timer.name));
+                        } else if (result == TimerStore.EditResult.GONE) {
+                            explain(getString(R.string.timer_edit_gone));
+                        }
+                        render();
+                        return;
+                    }
                     if (once) {
                         Timers.start(this, text, total, member); // no routine is saved
                         dialog.dismiss();
@@ -485,7 +523,9 @@ public class FamAppTimer extends BaseActivity {
                 }
             };
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(save);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(save);
+            if (timer == null) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(save);
+            }
             startOnce.setOnClickListener(save);
         });
         Dialogs.showWithKeyboard(dialog);
