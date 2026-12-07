@@ -80,15 +80,160 @@ you press it; it is never part of an update.
 - [ ] Two reminders at the same minute: one sound, one group; Snooze or Done on one leaves the other.
 - [ ] A daily reminder: Done moves it to tomorrow at the same time, with 3 snoozes again.
 
-## 1d. Timer: My Routines
+## 1d. Timer: several timers, My Routines, Start once, editing and voice
 
-- [ ] Daily Life → Timer → **My Routines** → **Add a routine**: "Reading", 20 minutes. Add "Exercise", 15.
-- [ ] Tap **Reading**: the Timer starts at 20:00 and shows "Reading". Pause, Resume and Reset work as
-      before; with a 1-minute routine the gentle chime plays at the end.
-- [ ] ⋮ on a routine: Edit (new name or minutes), Move up / Move down, Delete (asks first).
-- [ ] Close FamilyApp completely and reopen: the routines are still there, in your order.
-- [ ] With Settings → "Alert when the timer finishes" on, start a routine and leave the app:
-      the "Time's up" notification names the routine.
+**Status:** the automated tests pass on a simulated phone. The family has used the new Timer on a
+Pixel 8 emulator (API 36). It has **not yet been checked on a real phone**, so the boxes below are
+still to be ticked. Notifications, sounds, the voice, Do Not Disturb, restarts and battery limits can
+only really be checked on an emulator or phone.
+
+**Emulator or real phone?**
+
+- **Emulator (Pixel 8, API 36):** use a system image **with Google Play**, which includes
+  *Speech Services by Google*. Sound comes through the computer's speakers.
+  - Silent, Vibrate and Do Not Disturb are in the quick settings (swipe down twice).
+  - Set a screen lock (Settings → Security) so the lock-screen checks mean something.
+  - **Power** (or `adb shell input keyevent 26`) locks the screen.
+- **Real phone (recommended at least once):** the only place to judge real loudness, real battery
+  limits and phone-maker changes (some makers stop background apps more strongly; FamilyApp may then
+  need "Don't optimise" in the phone's battery settings).
+
+### Saved data and upgrading (do this first)
+
+- [ ] If a phone or emulator still has the **previous** Timer (one dial and three presets), run this build over it (don't uninstall or
+      clear data). My Routines shows Get Ready, Screen Time and Clean Up **with the lengths you had
+      set**, then your own routines, each once.
+- [ ] A timer that was **running** in the old version carries on with the same end time. If it
+      already ended during the update, it shows once as a "Time's up!" card. Nothing rings twice.
+- [ ] Close FamilyApp completely (swipe it away from Recents), reopen it, and restart the
+      emulator: no routine appears twice, and every timer is still there with the right time.
+- [ ] Run the build again over itself (an app update): timers and routines are unchanged.
+
+### Several timers at once
+
+- [ ] Start **Cooking** (20 min), then **Reading** (30 min), then a third timer. All three count
+      down. Starting one never stops or changes another.
+- [ ] Pause one: only that one stops. Resume, Reset and Stop also act on just their own card.
+- [ ] Start the same routine twice: two separate cards.
+- [ ] Press Home, wait a minute, and come back: running timers are a minute further on, paused ones
+      unchanged.
+- [ ] Rotate to landscape: Active Timers and My Routines side by side, timers unchanged.
+- [ ] Home shows the timer line ("2 timers running · next ends in …", "Timer paused · …" or
+      "2 timers finished"). Tapping it opens the Timer.
+- [ ] Start timers until there are 10 (finished cards count): the 11th gives a friendly message,
+      and nothing is removed.
+
+### New timer, Save, Save & start and Start once
+
+- [ ] **+ New timer**: a name, hours, minutes, seconds and an optional "For" family member.
+      0:0:0, 24 hours, 60 minutes or an empty name are refused with a message, and the form stays
+      open.
+- [ ] **Save** adds it to My Routines without starting it.
+- [ ] **Save & start** adds it and starts it.
+- [ ] **Start once** starts it; it is **not** in My Routines, and Stop or Dismiss leaves nothing
+      behind.
+- [ ] Editing a routine from My Routines (⋮ → Edit) shows no Start once button.
+- [ ] With 50 routines, Save explains the limit and keeps what you typed.
+
+### Editing a running or paused timer (✏️)
+
+- [ ] ✏️ is on running and paused cards only (not "Time's up!" cards). TalkBack reads it as
+      "Edit, <name>".
+- [ ] The form is filled in with the timer's name, length and member, with **Save changes** and
+      **Cancel** only.
+- [ ] Change only the name or member: the countdown continues unchanged.
+- [ ] Change the length of a **running** timer: it starts again from the new length. The other
+      timers carry on.
+- [ ] Change the length of a **paused** timer: it stays paused at the new length and shows
+      "Paused · Resume".
+- [ ] Cancel changes nothing.
+- [ ] Edit a timer started from a routine: the routine in My Routines keeps its name and length.
+- [ ] Open ✏️ on a timer about to finish, wait until it says "Time's up!", then tap Save changes:
+      the form closes with "… has already finished, so it wasn't changed", and nothing restarts.
+
+### Finishing on screen, and the chime
+
+- [ ] Let a 1-minute timer finish with the Timer open: a gentle chime, and the card turns green
+      with "Time's up!". It stays until **Dismiss** (or **Dismiss all finished**).
+- [ ] Settings → **Timer chime** off: the card still appears, without sound.
+- [ ] The screen stays on while a timer runs on the Timer screen.
+
+### Notifications (FamilyApp closed)
+
+- [ ] With Settings → **Alert when the timer finishes** off: starting the first timer shows a short
+      "Timers ring here" note once, with Open Settings. It never switches alerts on.
+- [ ] Alerts off, leave the app until a timer finishes: no notification. The card shows "Time's
+      up!" when you reopen the Timer.
+- [ ] Turn alerts on (allow notifications), start two 1-minute timers together, and leave the app:
+      **one** sound, a "2 timers finished" group, and "Time's up: <name>" for each.
+- [ ] Tap one: the Timer opens at that card.
+- [ ] Lock the phone first: the lock screen says only "2 timers from FamilyApp finished", unless
+      Settings → **Show details on the lock screen** is on.
+- [ ] Shorten a running timer with ✏️, then leave the app: the notification comes at the **new**
+      time, with the new name, once, and nothing comes at the old time.
+- [ ] Turn notifications off for FamilyApp in the phone's settings: timers still finish and show as
+      finished, with no notification.
+
+### Optional voice (offline)
+
+- [ ] Phone Settings → System → Languages → **Text-to-speech output**: Speech Services by Google
+      with an **English** voice installed. (Installing a voice is done by the phone, once, from
+      that screen. FamilyApp never downloads anything.)
+- [ ] FamilyApp Settings: **Say the timer's name** is **off** at first.
+- [ ] **Hear the voice** says "Brush teeth timer has finished" (and doesn't switch the voice on).
+- [ ] Turn it on, keep the Timer open and let a timer finish: the chime, then "<name> timer has
+      finished".
+- [ ] Three timers finishing at the same moment: one sentence ("3 timers have finished: …"), no
+      voices over each other.
+- [ ] With alerts on, FamilyApp closed and the phone unlocked: the notification, then the name.
+- [ ] Locked phone, lock-screen details off: "A FamilyApp timer has finished" (no name).
+- [ ] Turn on airplane mode: the voice still works (offline).
+- [ ] No usable voice (for example disable Speech Services by Google in Settings → Apps, if your
+      phone allows it, and enable it again afterwards): Hear the voice explains that no offline
+      English voice is installed, and finishing timers play the chime instead.
+- [ ] During a phone call (on the emulator: Extended controls → Phone → Call device, then **answer**
+      the call): nothing is said. A call that is only ringing doesn't count as a call.
+- [ ] Music playing: the voice speaks over it at notification volume; the music isn't lowered.
+- [ ] Background speech is best effort. If the phone delays FamilyApp's alarm (Doze, exact alarms
+      off) or stops it, the name may not be said. The notification and "Time's up!" card still
+      appear.
+
+### Silent, Vibrate and Do Not Disturb
+
+Test each with the Timer open **and** with FamilyApp closed (alerts on, voice on):
+
+- [ ] **Silent:** no chime and no voice. The card and the notification still appear.
+- [ ] **Vibrate:** no chime and no voice. The phone may vibrate, as Android decides.
+- [ ] **Do Not Disturb**, alarms **not** allowed: no chime and no voice. (Where to switch alarms
+      off depends on the Android version: on Android 15 and 16 it is Settings → Modes → Do Not
+      Disturb; on older versions, Settings → Sound → Do Not Disturb.)
+- [ ] **Do Not Disturb with Alarms allowed:** the chime and voice play, as Android lets timers
+      through.
+- [ ] FamilyApp never changes these settings and asks for no Do Not Disturb permission.
+
+### Restarts, Doze and clock changes
+
+- [ ] Restart the emulator (`adb reboot`) with timers running: after starting up they still count
+      down to the same end, and the alarm is set again.
+- [ ] Turn the emulator off past a timer's end, then on: it shows **once** as "Time's up!" (a
+      notification if alerts are on). The voice doesn't speak for it.
+- [ ] With a timer running in the background, `adb shell am kill com.shajitha.familyapp`: the
+      notification still comes at the end.
+- [ ] Doze: start a 10-minute timer, lock, `adb shell dumpsys deviceidle force-idle`. It still
+      notifies, possibly a few minutes late without Alarms & reminders. Then
+      `adb shell dumpsys deviceidle unforce`.
+- [ ] Change the time or time zone while a timer runs: its time left doesn't jump.
+- [ ] `adb shell dumpsys alarm | grep -A3 familyapp`: at most one timer alarm (only while a timer
+      runs and alerts are on) and one reminder alarm.
+- [ ] A timer and a reminder at the same minute: separate notifications, and Done, Snooze and
+      Reschedule on the reminder still work.
+
+### Display and accessibility
+
+- [ ] Dark mode, the largest font, a small screen and landscape: cards, buttons and the form are
+      readable and nothing is cut off. A long name may wrap onto two lines beside the time.
+- [ ] TalkBack: "Active Timers" and "My Routines" are headings, and each button says what it does
+      and for which timer.
 
 ## 1e. Healthy Habits: several reminder times
 
@@ -138,7 +283,7 @@ Useful commands (Android Studio → Terminal):
 adb shell dumpsys alarm | grep -A3 familyapp
 ```
 
-Shows FamilyApp's alarms: at most **one** reminder alarm (plus the Timer's, only while a timer runs).
+Shows FamilyApp's alarms: at most **one** reminder alarm (plus one Timer alarm, only while a timer runs and "Alert when the timer finishes" is on).
 
 ```bash
 adb shell dumpsys jobscheduler | grep -c familyapp
